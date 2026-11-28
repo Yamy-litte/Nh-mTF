@@ -8,10 +8,10 @@ __pycache__/
 venv/
 .env
 .env.*
+!.env.example
 
 # Jupyter
 .ipynb_checkpoints/
-*.ipynb_checkpoints
 
 # Node
 node_modules/
@@ -29,10 +29,7 @@ coverage/
 *.vhdx
 *.vmem
 
-# Dataset/model artifacts: review before adding
-*.csv
-*.tsv
-*.parquet
+# Model artifacts / serialized binaries (review before using Git LFS)
 *.pkl
 *.joblib
 *.onnx
@@ -41,10 +38,9 @@ coverage/
 *.pth
 *.safetensors
 
-# Security-sensitive files
+# Private keys and local credentials
 *.pem
 *.key
-*.crt
 id_rsa
 id_ed25519
 credentials*.json
@@ -58,9 +54,8 @@ Thumbs.db
 *.swp
 *.swo
 
-# Experiment output
+# Local generated output only; reviewed Evidence files can be committed
 raw-output/
 pcap/
 *.pcap
 *.pcapng
-*.log
