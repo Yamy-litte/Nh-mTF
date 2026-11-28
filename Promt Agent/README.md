@@ -1,6 +1,6 @@
 # Promt Agent
 
-Thư mục lưu các prompt dùng với GitHub Copilot Agent để nghiên cứu, triển khai và điều phối ba đồ án của Nhóm TF.
+Thư mục lưu các prompt dùng với  Agent để nghiên cứu, triển khai và điều phối ba đồ án của Nhóm TF.
 
 ## Danh sách prompt
 
