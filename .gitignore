@@ -1,0 +1,66 @@
+# .gitignore
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.env
+.env.*
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# Node
+node_modules/
+dist/
+build/
+coverage/
+.npm/
+
+# Virtual machines and large binaries
+*.ova
+*.ovf
+*.vmdk
+*.qcow2
+*.vhd
+*.vhdx
+*.vmem
+
+# Dataset/model artifacts: review before adding
+*.csv
+*.tsv
+*.parquet
+*.pkl
+*.joblib
+*.onnx
+*.h5
+*.pt
+*.pth
+*.safetensors
+
+# Security-sensitive files
+*.pem
+*.key
+*.crt
+id_rsa
+id_ed25519
+credentials*.json
+secrets*.json
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Experiment output
+raw-output/
+pcap/
+*.pcap
+*.pcapng
+*.log
