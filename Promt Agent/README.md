@@ -1,6 +1,8 @@
 # Promt Agent
 
-Thư mục lưu các prompt dùng với  Agent để nghiên cứu, triển khai và điều phối ba đồ án của Nhóm TF.
+Thư mục lưu các prompt độc lập với nền tảng, có thể sử dụng với nhiều AI Agent khác nhau để nghiên cứu, triển khai và điều phối ba đồ án của Nhóm TF.
+
+Các prompt không được viết riêng cho GitHub Copilot. Có thể dùng với bất kỳ agent nào hỗ trợ đọc/ghi file, làm việc với repository hoặc hỗ trợ nghiên cứu qua hội thoại, ví dụ agent trong IDE, agent trên nền tảng web hay agent chạy trong terminal. Khả năng thực thi thực tế tùy thuộc công cụ và quyền được cấp.
 
 ## Danh sách prompt
 
@@ -11,10 +13,12 @@ Thư mục lưu các prompt dùng với  Agent để nghiên cứu, triển khai
 
 ## Cách sử dụng
 
-- Mở repository trong VS Code hoặc môi trường có GitHub Copilot Agent.
-- Chọn đúng prompt theo môn học và gửi cho Agent.
-- Yêu cầu Agent làm theo từng giai đoạn, kiểm tra kết quả trước khi chuyển bước.
-- Đọc diff và xác minh mọi thay đổi trước khi chấp nhận.
+- Mở prompt tương ứng với nhiệm vụ cần thực hiện.
+- Sao chép toàn bộ nội dung prompt vào AI Agent đang sử dụng, hoặc cung cấp file prompt cho agent nếu công cụ hỗ trợ đọc file.
+- Nếu agent có quyền truy cập repository, yêu cầu agent kiểm tra đúng thư mục được nêu trong prompt trước khi sửa.
+- Nếu agent không có quyền truy cập file/repository, cung cấp các file liên quan hoặc sử dụng prompt làm chỉ dẫn để agent hướng dẫn từng bước.
+- Yêu cầu agent làm theo từng giai đoạn, báo cáo kết quả và chờ xác nhận trước các thay đổi lớn.
+- Kiểm tra diff, nội dung và kết quả thực thi trước khi chấp nhận thay đổi.
 
 ## Quy tắc chung
 
@@ -25,5 +29,6 @@ Thư mục lưu các prompt dùng với  Agent để nghiên cứu, triển khai
 - Không đưa mật khẩu, token, private key hay thông tin đăng nhập vào repository.
 - Không tự commit, push, merge hoặc tạo Pull Request nếu chưa được yêu cầu.
 - Ghi rõ file đã tạo/sửa, lý do, cách kiểm chứng và phần còn thiếu.
+- Nếu agent không thể thực hiện một thao tác do thiếu quyền hoặc thiếu công cụ, phải nói rõ và đưa ra hướng dẫn thay thế; không được giả vờ đã thực hiện.
 
 Tên thư mục được giữ theo yêu cầu hiện tại là `Promt Agent`.
