@@ -1,20 +1,20 @@
 <div class="announcement">
-  <span>Giao hàng miễn phí cho đơn từ 999.000₫</span>
+  <span>AI-WAF · HTTP Payload Classification</span>
   <span class="announcement-divider">✦</span>
-  <span>Đổi trả dễ dàng trong 30 ngày</span>
-  <a href="#security">An tâm mua sắm <span aria-hidden="true">↗</span></a>
+  <span>Demo local · 127.0.0.1</span>
+  <a href="#security">Mở bảng điều khiển <span aria-hidden="true">↗</span></a>
 </div>
 
 <header class="site-header">
-  <a class="wordmark" href="#" aria-label="Morrow - trang chủ">
-    <span class="wordmark-symbol" aria-hidden="true">m</span>
-    <span>morrow<span class="wordmark-dot">.</span></span>
+  <a class="wordmark" href="#security" aria-label="AI-WAF - bảng điều khiển">
+    <span class="wordmark-symbol" aria-hidden="true">A</span>
+    <span>AI-WAF<span class="wordmark-dot">.</span></span>
   </a>
 
   <nav class="main-nav" aria-label="Điều hướng chính">
-    <a href="#catalog">Cửa hàng</a>
-    <a href="#catalog">Bộ sưu tập</a>
-    <a href="#reviews">Câu chuyện khách hàng</a>
+    <a href="#security">AI-WAF Console</a>
+    <a href="#catalog">Ứng dụng demo</a>
+    <a href="#reviews">Đánh giá</a>
   </nav>
 
   <div class="header-actions">
@@ -25,7 +25,7 @@
         [ngModel]="searchInput()"
         (ngModelChange)="searchInput.set($event)"
         name="search"
-        placeholder="Tìm món đồ bạn yêu..."
+        placeholder="Tìm sản phẩm demo..."
       />
       @if (searchInput()) {
         <button class="clear-search" type="button" aria-label="Xóa tìm kiếm" (click)="clearSearch()">×</button>
@@ -49,6 +49,102 @@
 }
 
 <main>
+  <section class="waf-dashboard" id="security">
+    <div class="waf-dashboard-heading">
+      <div>
+        <div class="eyebrow"><span class="eyebrow-line"></span> MACHINE LEARNING · WEB APPLICATION FIREWALL</div>
+        <h1>AI-WAF <span>Payload Classification</span></h1>
+        <p>Phân tích request HTTP bằng mô hình 1D-CNN, áp dụng chính sách ba vùng và chuyển tiếp an toàn tới ứng dụng lab.</p>
+      </div>
+      <div class="waf-model-badge"><span class="console-live"></span><span><strong>ML_V2</strong><small>1D-CNN · CSIC 2010</small></span></div>
+    </div>
+
+    <div class="waf-pipeline" aria-label="Luồng xử lý request">
+      <div class="pipeline-node"><span class="pipeline-icon">01</span><span><strong>HTTP Request</strong><small>URI · Body · Headers</small></span></div>
+      <span class="pipeline-arrow" aria-hidden="true">→</span>
+      <div class="pipeline-node pipeline-active"><span class="pipeline-icon">02</span><span><strong>WAF Proxy</strong><small>127.0.0.1:8080</small></span></div>
+      <span class="pipeline-arrow" aria-hidden="true">→</span>
+      <div class="pipeline-node pipeline-active"><span class="pipeline-icon">03</span><span><strong>ML Inference</strong><small>1D-CNN · :8000</small></span></div>
+      <span class="pipeline-arrow" aria-hidden="true">→</span>
+      <div class="pipeline-node"><span class="pipeline-icon">04</span><span><strong>Lab Backend</strong><small>127.0.0.1:5000</small></span></div>
+    </div>
+
+    <div class="waf-policy" aria-label="Ngưỡng quyết định">
+      <article class="policy-card policy-allow"><span class="policy-label"><i></i> ALLOW</span><strong>p &lt; 0.40</strong><small>Cho phép request</small></article>
+      <article class="policy-card policy-log"><span class="policy-label"><i></i> LOG / ALERT</span><strong>0.40 ≤ p &lt; 0.75</strong><small>Ghi nhận, vẫn chuyển tiếp</small></article>
+      <article class="policy-card policy-block"><span class="policy-label"><i></i> BLOCK</span><strong>p ≥ 0.75</strong><small>Chặn · HTTP 403</small></article>
+      <div class="policy-fallback"><strong>Fallback:</strong> dùng rule engine khi ML lỗi hoặc quá 500 ms</div>
+    </div>
+
+    <div class="waf-workbench">
+      <div class="workbench-copy">
+        <span class="workbench-kicker">LIVE REQUEST INSPECTOR</span>
+        <h2>Thử một payload.<br /><em>Xem WAF quyết định.</em></h2>
+        <p>Chọn tình huống mẫu hoặc sửa payload để gửi request thật qua proxy. Kết quả bên dưới được trả về từ model đang chạy.</p>
+        <div class="workbench-note"><span aria-hidden="true">i</span><span>Payload chỉ gửi tới dịch vụ local. Backend lab không chạy SQL, JavaScript hay đọc file.</span></div>
+      </div>
+      <div class="security-console">
+        <div class="console-heading">
+          <div><span class="console-live"></span><strong>Request inspector</strong></div>
+          <span class="console-route">CLIENT <span>→</span> WAF <span>→</span> BACKEND</span>
+        </div>
+        <label class="console-label" for="attack-kind">Tình huống kiểm thử</label>
+        <select id="attack-kind" [ngModel]="attackKind()" (ngModelChange)="setAttackKind($event)" name="attackKind">
+          <option value="SQLi">SQL Injection · POST /login</option>
+          <option value="XSS">XSS · POST /profile</option>
+          <option value="Path Traversal">Path Traversal · GET /view</option>
+        </select>
+        <label class="console-label" for="attack-payload">Payload gửi đi</label>
+        <textarea
+          id="attack-payload"
+          rows="2"
+          [ngModel]="attackPayload()"
+          (ngModelChange)="attackPayload.set($event)"
+          name="attackPayload"
+          spellcheck="false"
+        ></textarea>
+        <button class="button button-coral run-demo" type="button" [disabled]="busy()" (click)="runAttackDemo()">
+          {{ busy() ? 'Đang phân tích…' : 'Phân tích request' }} <span aria-hidden="true">↗</span>
+        </button>
+
+        @if (lastResult(); as result) {
+          <div class="waf-result" [class.result-block]="result.decision === 'BLOCK'" [class.result-log]="result.decision === 'LOG'" [class.result-error]="result.decision === 'ERROR'">
+            <div class="result-top">
+              <div><span class="result-dot"></span><strong>{{ result.decision }}</strong><span class="result-category">{{ result.category || 'HTTP Payload' }}</span></div>
+              <span class="result-status">HTTP {{ result.status || 'ERR' }}</span>
+            </div>
+            @if (result.probability !== null) {
+              <div class="risk-score">
+                <div><span>Attack probability</span><strong>{{ formatProbability(result.probability) }}</strong></div>
+                <div class="risk-track"><span [class.risk-fill-block]="result.decision === 'BLOCK'" [class.risk-fill-log]="result.decision === 'LOG'" [style.width.%]="result.probability * 100"></span></div>
+              </div>
+            }
+            <div class="result-meta">
+              <span>Source <strong>{{ result.decisionSource || 'N/A' }}</strong></span>
+              @if (result.wafLatency !== null) {
+                <span>WAF latency <strong>{{ result.wafLatency }} ms</strong></span>
+              } @else {
+                <span>Round trip <strong>{{ result.latency }} ms</strong></span>
+              }
+              @if (result.fallbackUsed) {
+                <span class="fallback-flag">Rule fallback</span>
+              }
+            </div>
+            @if (result.requestId) {
+              <small class="result-request-id">Request ID: {{ result.requestId }}</small>
+            }
+            <details class="result-details">
+              <summary>Chi tiết response</summary>
+              <pre>{{ result.body }}</pre>
+            </details>
+          </div>
+        } @else {
+          <div class="console-empty"><span>⌁</span><span>Gửi request để xem quyết định, xác suất và nguồn dự đoán.</span></div>
+        }
+      </div>
+    </div>
+  </section>
+
   <section class="hero">
     <div class="hero-copy">
       <div class="eyebrow"><span class="eyebrow-line"></span> Ít hơn, nhưng tốt hơn</div>
@@ -210,56 +306,6 @@
     </div>
   </section>
 
-  <section class="security-section" id="security">
-    <div class="security-intro">
-      <div class="security-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.2c0 4.7 3 8.2 7.5 9.8 4.5-1.6 7.5-5.1 7.5-9.8V6L12 3Z"></path><path d="m9 12 2 2 4-4"></path></svg></div>
-      <div class="eyebrow"><span class="eyebrow-line"></span> AI-WAF SECURITY LAB</div>
-      <h2>Shopping, with<br /><em>peace of mind.</em></h2>
-      <p>Góc demo bảo mật: gửi mẫu kiểm thử qua AI-WAF và xem quyết định ALLOW, LOG hoặc BLOCK ngay tại đây.</p>
-      <div class="security-pills"><span>● Proxy đang bảo vệ</span><span>Local demo</span></div>
-    </div>
-    <div class="security-console">
-      <div class="console-heading">
-        <div><span class="console-live"></span><strong>Request inspector</strong></div>
-        <span class="console-route">BROWSER <span>→</span> AI-WAF <span>→</span> DEMO API</span>
-      </div>
-      <label class="console-label" for="attack-kind">Chọn tình huống kiểm thử</label>
-      <select id="attack-kind" [ngModel]="attackKind()" (ngModelChange)="setAttackKind($event)" name="attackKind">
-        <option value="SQLi">SQL Injection · đăng nhập</option>
-        <option value="XSS">XSS · nội dung review</option>
-        <option value="Path Traversal">Path Traversal · tài liệu</option>
-      </select>
-      <label class="console-label" for="attack-payload">Payload mẫu</label>
-      <textarea
-        id="attack-payload"
-        rows="2"
-        [ngModel]="attackPayload()"
-        (ngModelChange)="attackPayload.set($event)"
-        name="attackPayload"
-        spellcheck="false"
-      ></textarea>
-      <button class="button button-coral run-demo" type="button" [disabled]="busy()" (click)="runAttackDemo()">
-        {{ busy() ? 'Đang phân tích…' : 'Gửi qua AI-WAF' }} <span aria-hidden="true">↗</span>
-      </button>
-      <p class="console-safety"><span>i</span> Payload chỉ được gửi tới WAF local; backend demo không chạy SQL, script hay đọc file.</p>
-
-      @if (lastResult(); as result) {
-        <div class="waf-result" [class.result-block]="result.decision === 'BLOCK'" [class.result-log]="result.decision === 'LOG'" [class.result-error]="result.decision === 'ERROR'">
-          <div class="result-top">
-            <div><span class="result-dot"></span><strong>{{ result.decision }}</strong><span class="result-category">{{ result.category || 'WAF decision' }}</span></div>
-            <span class="result-status">{{ result.status || 'ERR' }} · {{ result.latency }} ms</span>
-          </div>
-          <pre>{{ result.body }}</pre>
-          @if (result.requestId) {
-            <small>Request ID: {{ result.requestId }}</small>
-          }
-        </div>
-      } @else {
-        <div class="console-empty"><span>⌁</span><span>Kết quả từ WAF sẽ xuất hiện tại đây.</span></div>
-      }
-    </div>
-  </section>
-
   <section class="newsletter">
     <div><span class="newsletter-spark">✳</span><h2>Một chút cảm hứng,<br /><em>mỗi tháng một lần.</em></h2></div>
     <div class="newsletter-form"><input type="email" aria-label="Email của bạn" placeholder="Địa chỉ email của bạn" /><button type="button" aria-label="Đăng ký nhận tin">Tham gia <span aria-hidden="true">↗</span></button></div>
@@ -268,7 +314,7 @@
 </main>
 
 <footer class="site-footer">
-  <a class="wordmark footer-wordmark" href="#"><span class="wordmark-symbol" aria-hidden="true">m</span><span>morrow<span class="wordmark-dot">.</span></span></a>
+  <a class="wordmark footer-wordmark" href="#security"><span class="wordmark-symbol" aria-hidden="true">A</span><span>AI-WAF<span class="wordmark-dot">.</span></span></a>
   <span>Chọn điều tốt. Sống chậm hơn một chút.</span>
   <span>© 2026 Morrow Studio</span>
 </footer>
@@ -315,6 +361,6 @@
   </div>
 }
 
-<button class="security-fab" type="button" (click)="runAttackDemo()" aria-label="Chạy nhanh kiểm thử AI-WAF">
+<a class="security-fab" href="#security" aria-label="Quay lại bảng điều khiển AI-WAF" title="Bảng điều khiển AI-WAF">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.2c0 4.7 3 8.2 7.5 9.8 4.5-1.6 7.5-5.1 7.5-9.8V6L12 3Z"></path><path d="m9 12 2 2 4-4"></path></svg>
-</button>
+</a>

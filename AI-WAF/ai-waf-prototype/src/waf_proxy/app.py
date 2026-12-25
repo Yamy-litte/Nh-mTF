@@ -46,6 +46,24 @@ def write_audit_log(entry: Dict[str, Any]) -> None:
         f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
 
+def decision_headers(
+    request_id: str,
+    decision: str,
+    attack_probability: float,
+    decision_source: str,
+    fallback_used: bool,
+    total_latency_ms: float,
+) -> Dict[str, str]:
+    return {
+        "X-WAF-Request-ID": request_id,
+        "X-WAF-Decision": decision,
+        "X-WAF-Score": str(attack_probability),
+        "X-WAF-Source": decision_source,
+        "X-WAF-Fallback": str(fallback_used).lower(),
+        "X-WAF-Latency-Ms": str(total_latency_ms),
+    }
+
+
 async def inspect_with_ml_or_fallback(
     request_id: str,
     client_ip: str,
@@ -156,6 +174,14 @@ async def waf_intercept(request: Request, full_path: str):
                 "category": attack_category,
                 "message": "Request rejected by AI-WAF.",
             },
+            headers=decision_headers(
+                request_id,
+                decision,
+                attack_probability,
+                decision_source,
+                fallback_used,
+                total_latency_ms,
+            ),
         )
 
     target_url = f"{BACKEND_URL}{path}"
@@ -225,5 +251,12 @@ async def waf_intercept(request: Request, full_path: str):
         content=resp_content,
         status_code=status_code,
         media_type=resp_media_type,
-        headers={"X-WAF-Decision": decision, "X-WAF-Request-ID": request_id},
+        headers=decision_headers(
+            request_id,
+            decision,
+            attack_probability,
+            decision_source,
+            fallback_used,
+            total_latency_ms,
+        ),
     )

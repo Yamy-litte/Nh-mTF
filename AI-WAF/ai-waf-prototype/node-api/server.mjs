@@ -70,8 +70,16 @@ async function forwardToWaf(request, response, targetPath) {
     'cache-control': 'no-store',
     'x-waf-decision': upstream.headers.get('x-waf-decision') ?? (upstream.status === 403 ? 'BLOCK' : 'ALLOW'),
   };
-  const requestId = upstream.headers.get('x-waf-request-id');
-  if (requestId) responseHeaders['x-waf-request-id'] = requestId;
+  for (const name of [
+    'x-waf-request-id',
+    'x-waf-score',
+    'x-waf-source',
+    'x-waf-fallback',
+    'x-waf-latency-ms',
+  ]) {
+    const value = upstream.headers.get(name);
+    if (value) responseHeaders[name] = value;
+  }
   response.writeHead(upstream.status, responseHeaders);
   response.end(Buffer.from(await upstream.arrayBuffer()));
 }

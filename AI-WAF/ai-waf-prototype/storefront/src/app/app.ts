@@ -35,6 +35,10 @@ interface WafResult {
   decision: string;
   category: string;
   latency: number;
+  wafLatency: number | null;
+  probability: number | null;
+  decisionSource: string;
+  fallbackUsed: boolean;
   body: string;
   requestId: string;
 }
@@ -204,6 +208,10 @@ export class App {
     return new Intl.NumberFormat('vi-VN').format(price) + '₫';
   }
 
+  formatProbability(probability: number): string {
+    return `${(probability * 100).toFixed(1)}%`;
+  }
+
   selectCategory(category: string): void {
     this.activeCategory.set(category);
   }
@@ -319,6 +327,10 @@ export class App {
           decision: response.headers.get('X-WAF-Decision') ?? 'ALLOW',
           category: this.getCategory(body),
           latency: Math.round((performance.now() - startedAt) * 100) / 100,
+          wafLatency: this.getNumberHeader(response, 'X-WAF-Latency-Ms'),
+          probability: this.getNumberHeader(response, 'X-WAF-Score'),
+          decisionSource: response.headers.get('X-WAF-Source') ?? '',
+          fallbackUsed: response.headers.get('X-WAF-Fallback') === 'true',
           body,
           requestId: response.headers.get('X-WAF-Request-ID') ?? '',
         });
@@ -335,6 +347,10 @@ export class App {
               error.headers.get('X-WAF-Decision') ?? (error.status === 403 ? 'BLOCK' : 'ERROR'),
             category: this.getCategory(body),
             latency,
+            wafLatency: this.getNumberHeader(error, 'X-WAF-Latency-Ms'),
+            probability: this.getNumberHeader(error, 'X-WAF-Score'),
+            decisionSource: error.headers.get('X-WAF-Source') ?? '',
+            fallbackUsed: error.headers.get('X-WAF-Fallback') === 'true',
             body,
             requestId: error.headers.get('X-WAF-Request-ID') ?? '',
           });
@@ -344,6 +360,10 @@ export class App {
             decision: 'ERROR',
             category: '',
             latency,
+            wafLatency: null,
+            probability: null,
+            decisionSource: '',
+            fallbackUsed: false,
             body: error instanceof Error ? error.message : 'Không thể gửi yêu cầu.',
             requestId: '',
           });
@@ -364,5 +384,12 @@ export class App {
       return '';
     }
     return '';
+  }
+
+  private getNumberHeader(response: HttpResponse<string> | HttpErrorResponse, name: string): number | null {
+    const value = response.headers.get(name);
+    if (value === null) return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
   }
 }
