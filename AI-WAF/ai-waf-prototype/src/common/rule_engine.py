@@ -1,0 +1,109 @@
+import re
+from dataclasses import dataclass
+from typing import Optional, Tuple
+
+
+@dataclass
+class RuleMatchResult:
+    decision: str                 # "ALLOW" | "LOG" | "BLOCK"
+    simulated_score: float        # Điểm rủi ro ước lượng từ rule (dùng cho v1 & fallback v2)
+    matched_rule: Optional[str]
+    category: str                 # "BENIGN" | "SUSPICIOUS" | "SQLI" | "XSS" | "PATH_TRAVERSAL" | "BRUTE_FORCE"
+
+
+BLOCK_RULES: Tuple[Tuple[str, str, re.Pattern], ...] = (
+    (
+        "RULE-SQLI-001",
+        "SQLI",
+        re.compile(
+            r"(\bunion\b\s+(all\s+)?\bselect\b|\bor\b\s+['\"]?\d+['\"]?\s*=\s*['\"]?\d+|'\s*or\s*'1'\s*=\s*'1|--\s*$|;\s*drop\s+table|\bsleep\s*\(\s*\d+\s*\))",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "RULE-XSS-001",
+        "XSS",
+        re.compile(
+            r"(<\s*script\b[^>]*>|javascript\s*:|\bonerror\s*=|\bonload\s*=|<\s*svg\b[^>]*onload|<\s*iframe\b)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "RULE-PT-001",
+        "PATH_TRAVERSAL",
+        re.compile(
+            r"(\.\./\.\./|\.\.\\\.\.\\|/etc/passwd|boot\.ini|win\.ini)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "RULE-BF-001",
+        "BRUTE_FORCE",
+        re.compile(
+            r"(hydra|sqlmap|nikto|gobuster|wfuzz|burpintruder)",
+            re.IGNORECASE,
+        ),
+    ),
+)
+
+
+LOG_RULES: Tuple[Tuple[str, str, re.Pattern], ...] = (
+    (
+        "RULE-WARN-SQL-KW",
+        "SUSPICIOUS",
+        re.compile(
+            r"(\bselect\b.+\bfrom\b|\binsert\b.+\binto\b|\bupdate\b.+\bset\b|\bdelete\b.+\bfrom\b)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "RULE-WARN-HTML-TAG",
+        "SUSPICIOUS",
+        re.compile(
+            r"(<\s*(b|i|u|div|span|img|a)\b[^>]*>|&#\d+;|&lt;|&gt;)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "RULE-WARN-SINGLE-TRAVERSAL",
+        "SUSPICIOUS",
+        re.compile(
+            r"(\.\./|\.\.\\)",
+            re.IGNORECASE,
+        ),
+    ),
+)
+
+
+def evaluate_rules(canonical_payload: str) -> RuleMatchResult:
+    """
+    Đánh giá payload đã chuẩn hóa qua tập luật tĩnh v1.
+    Ánh xạ vào Tri-Zone Policy:
+      - BLOCK: simulated_score >= 0.75 (mặc định 0.95)
+      - LOG  : 0.40 <= simulated_score < 0.75 (mặc định 0.55)
+      - ALLOW: simulated_score < 0.40 (mặc định 0.05)
+    """
+    for rule_id, category, pattern in BLOCK_RULES:
+        if pattern.search(canonical_payload):
+            return RuleMatchResult(
+                decision="BLOCK",
+                simulated_score=0.95,
+                matched_rule=rule_id,
+                category=category,
+            )
+
+    for rule_id, category, pattern in LOG_RULES:
+        if pattern.search(canonical_payload):
+            return RuleMatchResult(
+                decision="LOG",
+                simulated_score=0.55,
+                matched_rule=rule_id,
+                category=category,
+            )
+
+    return RuleMatchResult(
+        decision="ALLOW",
+        simulated_score=0.05,
+        matched_rule=None,
+        category="BENIGN",
+    )

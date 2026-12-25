@@ -1,0 +1,152 @@
+[
+  {
+    "fixture_id": "FIX-01",
+    "description": "Benign GET search query with normal English keywords",
+    "expected_decision": "ALLOW",
+    "method": "GET",
+    "path": "/search",
+    "query": "q=web+application+security+tutorial",
+    "headers": {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+      "Referer": "http://localhost:8080/"
+    },
+    "body": ""
+  },
+  {
+    "fixture_id": "FIX-02",
+    "description": "Benign POST login with standard credentials",
+    "expected_decision": "ALLOW",
+    "method": "POST",
+    "path": "/login",
+    "query": "",
+    "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "User-Agent": "Mozilla/5.0"
+    },
+    "body": "username=alice_nguyen&password=SafePassword2026"
+  },
+  {
+    "fixture_id": "FIX-03",
+    "description": "Benign JSON profile update with bio text",
+    "expected_decision": "ALLOW",
+    "method": "POST",
+    "path": "/profile",
+    "query": "",
+    "headers": {
+      "Content-Type": "application/json",
+      "User-Agent": "Mozilla/5.0"
+    },
+    "body": "{\"full_name\": \"Nguyen Van A\", \"bio\": \"Information Security student at HCM\"}"
+  },
+  {
+    "fixture_id": "FIX-04",
+    "description": "Benign document view request",
+    "expected_decision": "ALLOW",
+    "method": "GET",
+    "path": "/view",
+    "query": "file=chapter2_methodology.pdf",
+    "headers": {
+      "User-Agent": "Mozilla/5.0"
+    },
+    "body": ""
+  },
+  {
+    "fixture_id": "FIX-05",
+    "description": "Ambiguous search query containing SQL-like English sentence (SELECT ... FROM)",
+    "expected_decision": "LOG",
+    "method": "GET",
+    "path": "/search",
+    "query": "q=how+to+select+books+from+university+library",
+    "headers": {
+      "User-Agent": "Mozilla/5.0"
+    },
+    "body": ""
+  },
+  {
+    "fixture_id": "FIX-06",
+    "description": "Suspicious profile bio with benign HTML formatting tag <b>",
+    "expected_decision": "LOG",
+    "method": "POST",
+    "path": "/profile",
+    "query": "",
+    "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "User-Agent": "Mozilla/5.0"
+    },
+    "body": "bio=Hello+<b>Security+Team</b>+welcome"
+  },
+  {
+    "fixture_id": "FIX-07",
+    "description": "Suspicious single relative dot-dot segment in query parameter",
+    "expected_decision": "LOG",
+    "method": "GET",
+    "path": "/view",
+    "query": "file=../notes_draft.txt",
+    "headers": {
+      "User-Agent": "Mozilla/5.0"
+    },
+    "body": ""
+  },
+  {
+    "fixture_id": "FIX-08",
+    "description": "Classic SQL Injection authentication bypass (' OR '1'='1)",
+    "expected_decision": "BLOCK",
+    "method": "POST",
+    "path": "/login",
+    "query": "",
+    "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "User-Agent": "Mozilla/5.0"
+    },
+    "body": "username=admin' OR '1'='1--&password=anything"
+  },
+  {
+    "fixture_id": "FIX-09",
+    "description": "Double URL-encoded SQL Injection UNION SELECT (%2527 + union select)",
+    "expected_decision": "BLOCK",
+    "method": "GET",
+    "path": "/search",
+    "query": "q=1%2527%20UNION%20SELECT%20username,password%20FROM%20users--",
+    "headers": {
+      "User-Agent": "Mozilla/5.0"
+    },
+    "body": ""
+  },
+  {
+    "fixture_id": "FIX-10",
+    "description": "Reflected Cross-Site Scripting (XSS) with <script> tag",
+    "expected_decision": "BLOCK",
+    "method": "GET",
+    "path": "/search",
+    "query": "q=<script>alert(document.cookie)</script>",
+    "headers": {
+      "User-Agent": "Mozilla/5.0"
+    },
+    "body": ""
+  },
+  {
+    "fixture_id": "FIX-11",
+    "description": "HTML-entity obfuscated XSS payload in profile body",
+    "expected_decision": "BLOCK",
+    "method": "POST",
+    "path": "/profile",
+    "query": "",
+    "headers": {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "User-Agent": "Mozilla/5.0"
+    },
+    "body": "bio=&lt;img src=x onerror=alert(1)&gt;"
+  },
+  {
+    "fixture_id": "FIX-12",
+    "description": "Deep Path Traversal & Automated Scanner User-Agent (sqlmap)",
+    "expected_decision": "BLOCK",
+    "method": "GET",
+    "path": "/view",
+    "query": "file=../../../../etc/passwd",
+    "headers": {
+      "User-Agent": "sqlmap/1.8.2#stable (https://sqlmap.org)"
+    },
+    "body": ""
+  }
+]

@@ -1,0 +1,63 @@
+{
+  "seed": 42,
+  "max_seq_len": 512,
+  "tau_low": 0.4,
+  "tau_high": 0.75,
+  "dataset_path": "C:\\Users\\nghia\\Desktop\\AI-WAF\\ai-waf-prototype\\data\\processed_http_payloads.csv",
+  "split_sizes": {
+    "train": 45195,
+    "val": 9685,
+    "test": 9685
+  },
+  "vocab_size": 67,
+  "metrics_test_set": {
+    "xgboost": {
+      "accuracy": 0.9721,
+      "precision": 0.9869,
+      "recall": 0.9461,
+      "f1_score": 0.966,
+      "confusion_matrix": [
+        [
+          5574,
+          51
+        ],
+        [
+          219,
+          3841
+        ]
+      ]
+    },
+    "dnn": {
+      "accuracy": 0.441,
+      "precision": 0.4285,
+      "recall": 1.0,
+      "f1_score": 0.6,
+      "confusion_matrix": [
+        [
+          211,
+          5414
+        ],
+        [
+          0,
+          4060
+        ]
+      ]
+    },
+    "cnn1d": {
+      "accuracy": 0.9849,
+      "precision": 0.9977,
+      "recall": 0.9663,
+      "f1_score": 0.9817,
+      "confusion_matrix": [
+        [
+          5616,
+          9
+        ],
+        [
+          137,
+          3923
+        ]
+      ]
+    }
+  }
+}

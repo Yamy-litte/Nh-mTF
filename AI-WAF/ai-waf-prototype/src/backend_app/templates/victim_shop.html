@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TechStore Lab — Protected by AI-WAF</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+  <div class="bg-slate-900 border-b border-cyan-500/30 px-6 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <span class="h-3 w-3 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span class="font-bold tracking-wide text-cyan-400">AI-WAF v2.0 INLINE PROTECTION</span>
+      <span class="text-xs px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
+        Proxy: 127.0.0.1:8080 &rarr; Backend: 127.0.0.1:5000
+      </span>
+    </div>
+    <div class="text-xs text-slate-400">Model: <span class="text-emerald-400 font-semibold">1D-CNN (ACC 98.49%)</span></div>
+  </div>
+
+  <main class="max-w-6xl mx-auto px-6 py-8 grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="lg:col-span-2 space-y-6">
+      <header>
+        <h1 class="text-3xl font-bold text-white">TechStore <span class="text-cyan-400">Lab</span></h1>
+        <p class="text-slate-400 text-sm mt-1">
+          Trang web nạn nhân (Target Application) dùng để kiểm thử tấn công tự do qua AI-WAF Reverse Proxy.
+        </p>
+      </header>
+
+      <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <h2 class="text-lg font-semibold text-white mb-1">1. Tìm kiếm sản phẩm <code class="text-xs text-cyan-400 ml-1">GET /search?q=</code></h2>
+        <p class="text-xs text-slate-400 mb-3">Thử nhập từ khóa bình thường hoặc payload SQLi / XSS bất kỳ (ví dụ: <code>' OR 1=1--</code>, <code>&lt;svg onload=alert(1)&gt;</code>).</p>
+        <form id="form-search" class="flex gap-2">
+          <input id="input-search" type="text" placeholder="Nhập từ khóa tìm kiếm..." value="laptop"
+            class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-4 py-2 text-sm text-white focus:outline-none focus:border-cyan-500" />
+          <button type="submit" class="bg-cyan-600 hover:bg-cyan-500 text-white font-medium px-5 py-2 rounded-lg text-sm transition">
+            Tìm kiếm
+          </button>
+        </form>
+      </section>
+
+      <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <h2 class="text-lg font-semibold text-white mb-1">2. Đăng nhập thành viên <code class="text-xs text-cyan-400 ml-1">POST /login</code></h2>
+        <p class="text-xs text-slate-400 mb-3">Bề mặt kiểm thử SQL Injection Auth Bypass và Brute Force.</p>
+        <form id="form-login" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <input id="input-user" type="text" placeholder="Username" value="admin"
+            class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500" />
+          <input id="input-pass" type="text" placeholder="Password" value="123456"
+            class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500" />
+          <button type="submit" class="bg-indigo-600 hover:bg-indigo-500 text-white font-medium px-4 py-2 rounded-lg text-sm transition">
+            Đăng nhập
+          </button>
+        </form>
+      </section>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+        <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+          <h2 class="text-base font-semibold text-white mb-1">3. Hồ sơ cá nhân <code class="text-xs text-cyan-400">POST /profile</code></h2>
+          <p class="text-xs text-slate-400 mb-3">Kiểm thử Stored XSS / JSON Injection.</p>
+          <form id="form-profile" class="space-y-3">
+            <input id="input-bio" type="text" placeholder="Giới thiệu bản thân..." value="Hello world"
+              class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500" />
+            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2 rounded-lg text-sm transition">
+              Lưu hồ sơ
+            </button>
+          </form>
+        </section>
+
+        <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+          <h2 class="text-base font-semibold text-white mb-1">4. Xem tài liệu <code class="text-xs text-cyan-400">GET /view?file=</code></h2>
+          <p class="text-xs text-slate-400 mb-3">Kiểm thử Path Traversal (<code>../../etc/passwd</code>).</p>
+          <form id="form-view" class="space-y-3">
+            <input id="input-file" type="text" placeholder="Tên file..." value="guide.pdf"
+              class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500" />
+            <button type="submit" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-medium py-2 rounded-lg text-sm transition">
+              Mở tài liệu
+            </button>
+          </form>
+        </section>
+      </div>
+    </div>
+
+    <aside class="bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col">
+      <h2 class="text-lg font-semibold text-white mb-3">Kết quả kiểm duyệt từ AI-WAF</h2>
+      <div id="waf-status-badge" class="text-center py-4 rounded-lg bg-slate-950 border border-slate-800 text-slate-400 text-sm mb-4">
+        Gửi một request bất kỳ ở bên trái để xem phản hồi...
+      </div>
+      <div class="text-xs space-y-2 text-slate-300 flex-1">
+        <div class="flex justify-between"><span class="text-slate-500">HTTP Status:</span> <span id="res-status" class="font-mono">-</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">X-WAF-Decision:</span> <span id="res-decision" class="font-mono">-</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Latency:</span> <span id="res-latency" class="font-mono">-</span></div>
+        <div class="pt-2">
+          <div class="text-slate-500 mb-1">Response Body:</div>
+          <pre id="res-body" class="bg-slate-950 border border-slate-800 rounded-lg p-3 text-[11px] font-mono text-cyan-300 overflow-x-auto max-h-64 whitespace-pre-wrap">{}</pre>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    async function sendViaWAF(method, url, body = null, headers = {}) {
+      const badge = document.getElementById("waf-status-badge");
+      const statusEl = document.getElementById("res-status");
+      const decEl = document.getElementById("res-decision");
+      const latEl = document.getElementById("res-latency");
+      const bodyEl = document.getElementById("res-body");
+
+      const t0 = performance.now();
+      try {
+        const res = await fetch(url, { method, headers, body });
+        const dt = (performance.now() - t0).toFixed(2);
+        const text = await res.text();
+        const decision = res.status === 403 ? "BLOCK" : (res.headers.get("X-WAF-Decision") || "ALLOW");
+
+        statusEl.textContent = `${res.status} ${res.statusText}`;
+        decEl.textContent = decision;
+        latEl.textContent = `${dt} ms`;
+        bodyEl.textContent = text;
+
+        if (decision === "BLOCK") {
+          badge.className = "text-center py-4 rounded-lg bg-rose-500/20 border border-rose-500 text-rose-300 font-bold text-lg mb-4";
+          badge.textContent = "BLOCKED (403 Forbidden)";
+        } else if (decision === "LOG") {
+          badge.className = "text-center py-4 rounded-lg bg-amber-500/20 border border-amber-500 text-amber-300 font-bold text-lg mb-4";
+          badge.textContent = "LOG / ALERT (200 OK)";
+        } else {
+          badge.className = "text-center py-4 rounded-lg bg-emerald-500/20 border border-emerald-500 text-emerald-300 font-bold text-lg mb-4";
+          badge.textContent = "ALLOWED (200 OK)";
+        }
+      } catch (err) {
+        badge.className = "text-center py-4 rounded-lg bg-slate-800 border border-slate-600 text-slate-300 text-sm mb-4";
+        badge.textContent = "Không kết nối được tới WAF Proxy (:8080)";
+        bodyEl.textContent = err.toString();
+      }
+    }
+
+    document.getElementById("form-search").onsubmit = (e) => {
+      e.preventDefault();
+      const q = encodeURIComponent(document.getElementById("input-search").value);
+      sendViaWAF("GET", `/search?q=${q}`);
+    };
+    document.getElementById("form-login").onsubmit = (e) => {
+      e.preventDefault();
+      const u = encodeURIComponent(document.getElementById("input-user").value);
+      const p = encodeURIComponent(document.getElementById("input-pass").value);
+      sendViaWAF("POST", "/login", `username=${u}&password=${p}`, { "Content-Type": "application/x-www-form-urlencoded" });
+    };
+    document.getElementById("form-profile").onsubmit = (e) => {
+      e.preventDefault();
+      const bio = document.getElementById("input-bio").value;
+      sendViaWAF("POST", "/profile", JSON.stringify({ bio }), { "Content-Type": "application/json" });
+    };
+    document.getElementById("form-view").onsubmit = (e) => {
+      e.preventDefault();
+      const f = encodeURIComponent(document.getElementById("input-file").value);
+      sendViaWAF("GET", `/view?file=${f}`);
+    };
+  </script>
+</body>
+</html>

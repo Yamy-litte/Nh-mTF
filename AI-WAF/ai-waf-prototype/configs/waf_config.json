@@ -1,0 +1,14 @@
+{
+  "waf_host": "127.0.0.1",
+  "waf_port": 8080,
+  "backend_url": "http://127.0.0.1:5000",
+  "ml_service_url": "http://127.0.0.1:8000/predict",
+  "ml_model_name": "cnn1d",
+  "ml_timeout_ms": 500,
+  "tau_low": 0.40,
+  "tau_high": 0.75,
+  "mode": "ML_V2",
+  "canonicalization_max_depth": 2,
+  "upstream_timeout_ms": 2000,
+  "audit_log_path": "logs/waf_audit.jsonl"
+}
