@@ -15,12 +15,15 @@ from src.common.parser import build_raw_payload, canonicalize_text
 from src.common.rule_engine import evaluate_rules
 
 
-CONFIG_PATH = Path("configs/waf_config.json")
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+CONFIG_PATH = PROJECT_ROOT / "configs" / "waf_config.json"
 with CONFIG_PATH.open("r", encoding="utf-8") as f:
     WAF_CONFIG: Dict[str, Any] = json.load(f)
 
 BACKEND_URL: str = WAF_CONFIG["backend_url"]
 LOG_PATH = Path(WAF_CONFIG["audit_log_path"])
+if not LOG_PATH.is_absolute():
+    LOG_PATH = PROJECT_ROOT / LOG_PATH
 MAX_DEPTH: int = WAF_CONFIG.get("canonicalization_max_depth", 2)
 UPSTREAM_TIMEOUT: float = WAF_CONFIG.get("upstream_timeout_ms", 2000) / 1000.0
 ML_SERVICE_URL: str = WAF_CONFIG.get("ml_service_url", "http://127.0.0.1:8000/predict")

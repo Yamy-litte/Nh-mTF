@@ -182,6 +182,13 @@ function Start-DemoTests {
 function Start-AuditLogViewer {
     Write-Section 'Opening the live WAF audit log'
     $auditLog = (Join-Path $script:ProjectRoot 'logs\waf_audit.jsonl').Replace("'", "''")
+    $auditDirectory = Split-Path -Parent $auditLog
+    if (-not (Test-Path -LiteralPath $auditDirectory)) {
+        New-Item -ItemType Directory -Path $auditDirectory -Force | Out-Null
+    }
+    if (-not (Test-Path -LiteralPath $auditLog)) {
+        New-Item -ItemType File -Path $auditLog | Out-Null
+    }
     Start-DemoTerminal -Title 'AI-WAF Audit Log (live)' `
         -Command "Get-Content -LiteralPath '$auditLog' -Tail 15 -Wait"
     Write-Host 'Audit log terminal has been opened.' -ForegroundColor Green
