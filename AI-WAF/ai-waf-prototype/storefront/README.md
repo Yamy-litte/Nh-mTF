@@ -17,8 +17,8 @@ docker run --detach --name ai-waf-juice-shop `
 ```
 
 If the named container already exists, start it with
-`docker start ai-waf-juice-shop`. Open Juice Shop through the dashboard link;
-it goes through port 8080, not directly to the target on 8081.
+`docker start ai-waf-juice-shop`. For manual tests, send requests to the WAF at
+`http://127.0.0.1:8080`; the victim container remains isolated on port 8081.
 
 ## Train the model
 
@@ -61,7 +61,8 @@ npm start
 ```
 
 Open `http://localhost:4200`. Use the dashboard to turn the firewall on/off,
-review pending requests, and allow or block them. Requests at or above 0.75
+review pending requests, and allow or block them. Send test requests directly
+to the WAF URL at `http://127.0.0.1:8080`. Requests at or above 0.75
 are automatically blocked with HTTP 403. Scores from 0.40 to below 0.75 wait
 for a dashboard decision; if no decision arrives within 30 seconds, the WAF
 blocks the request. Scores below 0.40 are forwarded. The WAF falls back to its

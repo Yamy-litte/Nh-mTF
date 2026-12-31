@@ -10,8 +10,8 @@
   <section class="intro">
     <div>
       <p class="eyebrow">WEB APPLICATION FIREWALL · LOCAL LAB</p>
-      <h1>Bảo vệ ứng dụng <span>Juice Shop</span></h1>
-      <p class="intro-copy">Request của ứng dụng nạn nhân đi qua reverse proxy AI-WAF. Tấn công có độ tin cậy cao bị chặn; trường hợp chưa chắc chắn được đưa vào hàng đợi duyệt.</p>
+      <h1>AI Web Application Firewall</h1>
+      <p class="intro-copy">Gửi request thử nghiệm qua reverse proxy để quan sát quyết định của firewall. Tấn công có độ tin cậy cao bị chặn; trường hợp chưa chắc chắn được đưa vào hàng đợi duyệt.</p>
     </div>
     <div class="firewall-control">
       <div>
@@ -32,7 +32,6 @@
     <article><span class="policy-icon allow-icon">✓</span><div><strong>Cho phép</strong><small>Điểm dưới {{ (status()?.tau_low ?? 0.4) * 100 }}%</small></div></article>
     <article><span class="policy-icon review-icon">!</span><div><strong>Chờ duyệt</strong><small>{{ (status()?.tau_low ?? 0.4) * 100 }}% – {{ (status()?.tau_high ?? 0.75) * 100 }}% · tối đa {{ status()?.review_timeout_seconds ?? 30 }} giây</small></div></article>
     <article><span class="policy-icon block-icon">×</span><div><strong>Tự động chặn</strong><small>Từ {{ (status()?.tau_high ?? 0.75) * 100 }}% · HTTP 403</small></div></article>
-    <a class="victim-link" [href]="victimUrl" target="_blank" rel="noopener">Mở Juice Shop ↗</a>
   </section>
 
   <section class="review-section" aria-labelledby="review-heading">
@@ -61,16 +60,6 @@
     } @else {
       <div class="empty-queue"><span>✓</span><strong>Không có request cần duyệt</strong><small>Phát hiện nằm trong vùng nghi vấn sẽ xuất hiện tại đây.</small></div>
     }
-  </section>
-
-  <section class="victim-section" aria-labelledby="victim-heading">
-    <div class="section-heading victim-heading">
-      <div><p class="eyebrow">ISOLATED VULNERABLE TARGET</p><h2 id="victim-heading">OWASP Juice Shop</h2></div>
-      <span class="local-only">Chỉ chạy local · :8081 → WAF :8080</span>
-    </div>
-    <p class="victim-note">Mở Juice Shop ở tab riêng; ứng dụng nạn nhân chỉ truy cập qua WAF tại cổng 8080. Giữ dashboard này mở để xử lý cảnh báo.</p>
-    <a class="open-victim" [href]="victimUrl" target="_blank" rel="noopener">Mở ứng dụng nạn nhân ↗</a>
-    <p class="safety-note">Juice Shop cố ý có lỗ hổng và chỉ dành cho kiểm thử local. Không mở cổng demo ra Internet.</p>
   </section>
 </main>
 

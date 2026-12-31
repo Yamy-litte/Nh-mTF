@@ -15,8 +15,6 @@ export class App {
   readonly busyRequests = signal(new Set<string>());
   readonly loading = signal(true);
   readonly errorMessage = signal('');
-  readonly victimUrl = 'http://127.0.0.1:8080';
-
   constructor(private readonly api: WafApiService) {
     this.refresh();
     const timer = window.setInterval(() => this.refresh(), 2000);
