@@ -70,6 +70,17 @@ blocked/reviewed detections, including category, evidence, score, and decision.
 Scores below 0.40 are forwarded. The WAF falls back to its deterministic rule
 engine if ML inference is unavailable.
 
+## Demo control menu
+
+Run `.\start_demo_menu.ps1` from PowerShell. The menu provides:
+
+1. Start the ML service, WAF proxy, dashboard servers, and isolated Juice Shop.
+2. Check service health and the demo ports.
+3. Open the victim through the WAF at `http://127.0.0.1:8080`.
+4. Open the firewall dashboard at `http://localhost:4200`.
+5. Show that the separate attacker web UI is not implemented yet.
+6. Stop the Juice Shop container and close only terminals started by this menu.
+
 ## Optional Gmail alerts
 
 Copy `configs/alerts.env.example` to `configs/alerts.env` and fill in the
