@@ -3,7 +3,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 from fastapi import Response
@@ -18,6 +18,7 @@ class WafReviewFlowTests(unittest.IsolatedAsyncioTestCase):
         self.previous_timeout = waf.REVIEW_TIMEOUT
         self.previous_log_path = waf.LOG_PATH
         self.original_inspect = waf.inspect_with_ml_or_fallback
+        self.original_forward = waf.forward_to_backend
         self.audit_dir = tempfile.TemporaryDirectory()
         waf.LOG_PATH = Path(self.audit_dir.name) / "audit.jsonl"
         waf.firewall_enabled = True
@@ -71,6 +72,36 @@ class WafReviewFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["x-waf-decision"], "ALLOW")
         self.forward_mock.assert_awaited_once()
+
+    async def test_backend_is_asked_for_uncompressed_response(self):
+        request = waf.Request(
+            {
+                "type": "http",
+                "asgi": {"version": "3.0"},
+                "http_version": "1.1",
+                "method": "GET",
+                "scheme": "http",
+                "path": "/",
+                "raw_path": b"/",
+                "query_string": b"",
+                "headers": [(b"accept-encoding", b"gzip, br, zstd")],
+                "client": ("127.0.0.1", 12345),
+                "server": ("127.0.0.1", 8080),
+            }
+        )
+        client = AsyncMock()
+        client.request.return_value = httpx.Response(200, content=b"<html></html>")
+        client_context = MagicMock()
+        client_context.__aenter__ = AsyncMock(return_value=client)
+        client_context.__aexit__ = AsyncMock(return_value=None)
+
+        with patch.object(waf.httpx, "AsyncClient", return_value=client_context):
+            await self.original_forward(
+                request, "/", "", b"", dict(request.headers), "ALLOW", "req-test"
+            )
+
+        forwarded_headers = client.request.await_args.kwargs["headers"]
+        self.assertEqual(forwarded_headers["Accept-Encoding"], "identity")
 
     async def test_review_timeout_blocks_instead_of_forwarding(self):
         waf.REVIEW_TIMEOUT = 0.01

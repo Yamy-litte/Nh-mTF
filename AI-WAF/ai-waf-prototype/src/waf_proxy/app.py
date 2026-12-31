@@ -187,8 +187,9 @@ async def forward_to_backend(
         target_url = f"{target_url}?{query_string}"
     forward_headers = {
         k: v for k, v in headers_dict.items()
-        if k.lower() not in ("host", "content-length", "connection")
+        if k.lower() not in ("host", "content-length", "connection", "accept-encoding")
     }
+    forward_headers["Accept-Encoding"] = "identity"
     forward_headers["X-WAF-Decision"] = decision
     forward_headers["X-WAF-Request-ID"] = request_id
     async with httpx.AsyncClient(timeout=UPSTREAM_TIMEOUT, follow_redirects=False) as client:
