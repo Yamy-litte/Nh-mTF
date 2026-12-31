@@ -21,6 +21,18 @@ export interface WafRequest {
   expires_at: number;
 }
 
+export interface WafAlert {
+  request_id: string;
+  timestamp: string;
+  method: string;
+  path: string;
+  attack_probability: number;
+  attack_category: string;
+  detection_evidence: string;
+  decision: string;
+  review_decision?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class WafApiService {
   constructor(private readonly http: HttpClient) {}
@@ -37,6 +49,12 @@ export class WafApiService {
     return this.http
       .get<{ requests: WafRequest[] }>('/api/waf/requests')
       .pipe(map((response) => response.requests));
+  }
+
+  getRecentAlerts(): Observable<WafAlert[]> {
+    return this.http
+      .get<{ alerts: WafAlert[] }>('/api/waf/alerts')
+      .pipe(map((response) => response.alerts));
   }
 
   decide(requestId: string, decision: 'ALLOW' | 'BLOCK'): Observable<{ decision: string }> {

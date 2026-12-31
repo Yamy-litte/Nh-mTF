@@ -61,6 +61,38 @@
       <div class="empty-queue"><span>✓</span><strong>Không có request cần duyệt</strong><small>Phát hiện nằm trong vùng nghi vấn sẽ xuất hiện tại đây.</small></div>
     }
   </section>
+
+  <section class="alerts-section" aria-labelledby="alerts-heading">
+    <div class="section-heading">
+      <div><p class="eyebrow">DETECTION HISTORY</p><h2 id="alerts-heading">Cảnh báo gần đây</h2></div>
+      <div class="queue-count">Tối đa 50 sự kiện gần nhất</div>
+    </div>
+    @if (recentAlerts().length) {
+      <div class="request-list">
+        @for (alert of recentAlerts(); track alert.request_id) {
+          <article class="request-card alert-card">
+            <div class="request-top">
+              <div class="attack-name">
+                <span class="review-badge" [class.block-badge]="alert.decision === 'BLOCK'">
+                  {{ alert.decision === 'BLOCK' ? 'ĐÃ CHẶN' : 'ĐÃ DUYỆT' }}
+                </span>
+                <strong>{{ alert.attack_category }}</strong>
+              </div>
+              <span class="risk-value">{{ formatProbability(alert.attack_probability) }} nguy cơ</span>
+            </div>
+            <div class="request-route"><code>{{ alert.method }}</code> <code>{{ alert.path }}</code></div>
+            <p class="evidence"><strong>Dấu hiệu:</strong> {{ alert.detection_evidence }}</p>
+            @if (alert.review_decision) {
+              <p class="evidence"><strong>Quyết định người dùng:</strong> {{ alert.review_decision === 'ALLOW' ? 'Cho phép' : 'Chặn' }}</p>
+            }
+            <div class="request-meta">ID {{ alert.request_id }} <span>·</span> {{ alert.timestamp }}</div>
+          </article>
+        }
+      </div>
+    } @else {
+      <div class="empty-queue"><span>✓</span><strong>Chưa ghi nhận cảnh báo</strong><small>Các lượt bị tự động chặn hoặc xử lý qua hàng chờ sẽ xuất hiện tại đây.</small></div>
+    }
+  </section>
 </main>
 
 <footer>AI-WAF · Demo cục bộ · Không dùng để bảo vệ hệ thống production</footer>

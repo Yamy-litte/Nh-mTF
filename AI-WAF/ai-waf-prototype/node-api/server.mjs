@@ -33,6 +33,7 @@ function getWafAdminRoute(method, pathname) {
   if (method === 'GET' && pathname === '/api/waf/status') return '/__waf/admin/status';
   if (method === 'PUT' && pathname === '/api/waf/status') return '/__waf/admin/status';
   if (method === 'GET' && pathname === '/api/waf/requests') return '/__waf/admin/requests';
+  if (method === 'GET' && pathname === '/api/waf/alerts') return '/__waf/admin/alerts';
   const decisionMatch = pathname.match(/^\/api\/waf\/requests\/([A-Za-z0-9-]+)\/decision$/);
   if (method === 'POST' && decisionMatch) {
     return `/__waf/admin/requests/${encodeURIComponent(decisionMatch[1])}/decision`;

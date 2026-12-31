@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { finalize } from 'rxjs';
-import { WafApiService, WafRequest, WafStatus } from './store-api.service';
+import { WafAlert, WafApiService, WafRequest, WafStatus } from './store-api.service';
 
 @Component({
   selector: 'app-root',
@@ -12,6 +12,7 @@ export class App {
   private readonly destroyRef = inject(DestroyRef);
   readonly status = signal<WafStatus | null>(null);
   readonly pendingRequests = signal<WafRequest[]>([]);
+  readonly recentAlerts = signal<WafAlert[]>([]);
   readonly busyRequests = signal(new Set<string>());
   readonly loading = signal(true);
   readonly errorMessage = signal('');
@@ -34,6 +35,10 @@ export class App {
     });
     this.api.getPendingRequests().subscribe({
       next: (requests) => this.pendingRequests.set(requests),
+      error: (error: unknown) => this.showError(error),
+    });
+    this.api.getRecentAlerts().subscribe({
+      next: (alerts) => this.recentAlerts.set(alerts),
       error: (error: unknown) => this.showError(error),
     });
   }

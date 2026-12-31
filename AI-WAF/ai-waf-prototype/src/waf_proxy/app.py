@@ -5,6 +5,7 @@ import math
 import os
 import smtplib
 import time
+from collections import deque
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from pathlib import Path
@@ -47,6 +48,7 @@ logger = logging.getLogger(__name__)
 firewall_enabled = True
 pending_requests: Dict[str, Dict[str, Any]] = {}
 pending_events: Dict[str, asyncio.Event] = {}
+recent_alerts = deque(maxlen=50)
 
 
 def load_alert_settings() -> Dict[str, str]:
@@ -156,6 +158,13 @@ async def get_pending_requests(request: Request):
     if not is_local_admin_request(request):
         raise HTTPException(status_code=403, detail="Local dashboard access only")
     return {"requests": list(pending_requests.values())}
+
+
+@app.get("/__waf/admin/alerts")
+async def get_recent_alerts(request: Request):
+    if not is_local_admin_request(request):
+        raise HTTPException(status_code=403, detail="Local dashboard access only")
+    return {"alerts": list(recent_alerts)}
 
 
 @app.post("/__waf/admin/requests/{request_id}/decision")
@@ -373,6 +382,7 @@ async def waf_intercept(request: Request, full_path: str):
         total_latency_ms = round((time.perf_counter_ns() - start_ns) / 1_000_000, 2)
         audit_entry.update(decision="BLOCK", http_status_returned=403, total_waf_latency_ms=total_latency_ms)
         write_audit_log(audit_entry)
+        recent_alerts.appendleft(dict(audit_entry))
         asyncio.create_task(send_email_alert({**audit_entry, "detection_evidence": detection_evidence}))
         return JSONResponse(
             status_code=403,
@@ -423,6 +433,7 @@ async def waf_intercept(request: Request, full_path: str):
                 review_decision=entry.get("review_decision", "TIMEOUT"),
             )
             write_audit_log(audit_entry)
+            recent_alerts.appendleft(dict(audit_entry))
             if entry.get("review_decision") is None:
                 asyncio.create_task(send_email_alert({**audit_entry, "decision": "BLOCK_TIMEOUT"}))
             return JSONResponse(

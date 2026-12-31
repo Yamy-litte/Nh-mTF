@@ -65,8 +65,10 @@ review pending requests, and allow or block them. Send test requests directly
 to the WAF URL at `http://127.0.0.1:8080`. Requests at or above 0.75
 are automatically blocked with HTTP 403. Scores from 0.40 to below 0.75 wait
 for a dashboard decision; if no decision arrives within 30 seconds, the WAF
-blocks the request. Scores below 0.40 are forwarded. The WAF falls back to its
-deterministic rule engine if ML inference is unavailable.
+blocks the request. The dashboard shows pending requests and the latest 50
+blocked/reviewed detections, including category, evidence, score, and decision.
+Scores below 0.40 are forwarded. The WAF falls back to its deterministic rule
+engine if ML inference is unavailable.
 
 ## Optional Gmail alerts
 

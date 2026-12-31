@@ -17,6 +17,7 @@ class WafReviewFlowTests(unittest.IsolatedAsyncioTestCase):
         self.previous_enabled = waf.firewall_enabled
         self.previous_timeout = waf.REVIEW_TIMEOUT
         self.previous_log_path = waf.LOG_PATH
+        self.previous_alerts = list(waf.recent_alerts)
         self.original_inspect = waf.inspect_with_ml_or_fallback
         self.original_forward = waf.forward_to_backend
         self.audit_dir = tempfile.TemporaryDirectory()
@@ -25,6 +26,7 @@ class WafReviewFlowTests(unittest.IsolatedAsyncioTestCase):
         waf.REVIEW_TIMEOUT = 30
         waf.pending_requests.clear()
         waf.pending_events.clear()
+        waf.recent_alerts.clear()
         self.inspect = patch.object(
             waf,
             "inspect_with_ml_or_fallback",
@@ -49,6 +51,8 @@ class WafReviewFlowTests(unittest.IsolatedAsyncioTestCase):
         waf.firewall_enabled = self.previous_enabled
         waf.REVIEW_TIMEOUT = self.previous_timeout
         waf.LOG_PATH = self.previous_log_path
+        waf.recent_alerts.clear()
+        waf.recent_alerts.extend(self.previous_alerts)
         self.audit_dir.cleanup()
         waf.pending_requests.clear()
         waf.pending_events.clear()
@@ -114,10 +118,16 @@ class WafReviewFlowTests(unittest.IsolatedAsyncioTestCase):
     async def test_high_confidence_attack_is_blocked_automatically(self):
         self.inspect_mock.return_value = ("BLOCK", 0.91, None, "ML_MODEL", False, None)
         response = await self.client.get("/search?q=high-risk")
+        alerts_response = await self.client.get("/__waf/admin/alerts")
 
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.headers["x-waf-decision"], "BLOCK")
         self.forward_mock.assert_not_awaited()
+        self.assertEqual(alerts_response.status_code, 200)
+        alert = alerts_response.json()["alerts"][0]
+        self.assertEqual(alert["decision"], "BLOCK")
+        self.assertEqual(alert["attack_probability"], 0.91)
+        self.assertEqual(alert["request_id"], response.headers["x-waf-request-id"])
 
     async def test_firewall_off_bypasses_inspection_and_forwards(self):
         await self.client.put("/__waf/admin/status", json={"enabled": False})
