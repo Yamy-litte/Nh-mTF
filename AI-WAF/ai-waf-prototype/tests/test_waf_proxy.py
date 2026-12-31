@@ -76,6 +76,10 @@ class WafReviewFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["x-waf-decision"], "ALLOW")
         self.forward_mock.assert_awaited_once()
+        alerts_response = await self.client.get("/__waf/admin/alerts")
+        alert = alerts_response.json()["alerts"][0]
+        self.assertEqual(alert["decision"], "ALLOW")
+        self.assertEqual(alert["review_decision"], "ALLOW")
 
     async def test_backend_is_asked_for_uncompressed_response(self):
         request = waf.Request(

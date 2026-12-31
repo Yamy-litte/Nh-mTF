@@ -473,6 +473,8 @@ async def waf_intercept(request: Request, full_path: str):
         total_waf_latency_ms=total_latency_ms,
     )
     write_audit_log(audit_entry)
+    if audit_entry.get("review_decision") == "ALLOW":
+        recent_alerts.appendleft(dict(audit_entry))
 
     upstream_response.headers.update(
         decision_headers(
