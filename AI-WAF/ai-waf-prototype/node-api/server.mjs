@@ -29,11 +29,14 @@ function sendJson(response, statusCode, body) {
   response.end(JSON.stringify(body));
 }
 
-function getWafRoute(method, pathname, search) {
-  if (method === 'GET' && pathname === '/api/search') return `/search${search}`;
-  if (method === 'POST' && pathname === '/api/login') return '/login';
-  if (method === 'POST' && pathname === '/api/reviews') return '/profile';
-  if (method === 'GET' && pathname === '/api/document') return `/view${search}`;
+function getWafAdminRoute(method, pathname) {
+  if (method === 'GET' && pathname === '/api/waf/status') return '/__waf/admin/status';
+  if (method === 'PUT' && pathname === '/api/waf/status') return '/__waf/admin/status';
+  if (method === 'GET' && pathname === '/api/waf/requests') return '/__waf/admin/requests';
+  const decisionMatch = pathname.match(/^\/api\/waf\/requests\/([A-Za-z0-9-]+)\/decision$/);
+  if (method === 'POST' && decisionMatch) {
+    return `/__waf/admin/requests/${encodeURIComponent(decisionMatch[1])}/decision`;
+  }
   return null;
 }
 
@@ -52,35 +55,18 @@ async function readRequestBody(request) {
   return Buffer.concat(chunks);
 }
 
-async function forwardToWaf(request, response, targetPath) {
-  const body = request.method === 'POST' ? await readRequestBody(request) : undefined;
-  const headers = { 'user-agent': 'Morrow-Storefront-Demo/1.0' };
-  if (request.headers['content-type']) {
-    headers['content-type'] = request.headers['content-type'];
-  }
-
+async function forwardWafAdmin(request, response, targetPath) {
+  const body = ['POST', 'PUT'].includes(request.method ?? '') ? await readRequestBody(request) : undefined;
   const upstream = await fetch(`${WAF_BASE_URL}${targetPath}`, {
     method: request.method,
-    headers,
+    headers: { 'content-type': 'application/json' },
     body,
     signal: AbortSignal.timeout(5000),
   });
-  const responseHeaders = {
+  response.writeHead(upstream.status, {
     'content-type': upstream.headers.get('content-type') ?? 'application/json; charset=utf-8',
     'cache-control': 'no-store',
-    'x-waf-decision': upstream.headers.get('x-waf-decision') ?? (upstream.status === 403 ? 'BLOCK' : 'ALLOW'),
-  };
-  for (const name of [
-    'x-waf-request-id',
-    'x-waf-score',
-    'x-waf-source',
-    'x-waf-fallback',
-    'x-waf-latency-ms',
-  ]) {
-    const value = upstream.headers.get(name);
-    if (value) responseHeaders[name] = value;
-  }
-  response.writeHead(upstream.status, responseHeaders);
+  });
   response.end(Buffer.from(await upstream.arrayBuffer()));
 }
 
@@ -135,20 +121,14 @@ const server = createServer(async (request, response) => {
     return;
   }
 
-  const targetPath = getWafRoute(request.method ?? 'GET', url.pathname, url.search);
-  if (targetPath) {
+  const adminPath = getWafAdminRoute(request.method ?? 'GET', url.pathname);
+  if (adminPath) {
     try {
-      await forwardToWaf(request, response, targetPath);
+      await forwardWafAdmin(request, response, adminPath);
     } catch (error) {
-      const statusCode = typeof error === 'object' && error !== null && 'statusCode' in error
-        ? Number(error.statusCode)
-        : 502;
       if (!response.headersSent) {
-        sendJson(response, statusCode, {
-          error:
-            error instanceof Error
-              ? error.message
-              : 'Unable to reach the local AI-WAF proxy.',
+        sendJson(response, 502, {
+          error: error instanceof Error ? error.message : 'Unable to reach local AI-WAF controls.',
         });
       } else {
         response.destroy(error instanceof Error ? error : undefined);

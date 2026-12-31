@@ -1,0 +1,178 @@
+import asyncio
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+import httpx
+from fastapi import Response
+from httpx import ASGITransport
+
+from src.waf_proxy import app as waf
+
+
+class WafReviewFlowTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.previous_enabled = waf.firewall_enabled
+        self.previous_timeout = waf.REVIEW_TIMEOUT
+        self.previous_log_path = waf.LOG_PATH
+        self.original_inspect = waf.inspect_with_ml_or_fallback
+        self.audit_dir = tempfile.TemporaryDirectory()
+        waf.LOG_PATH = Path(self.audit_dir.name) / "audit.jsonl"
+        waf.firewall_enabled = True
+        waf.REVIEW_TIMEOUT = 30
+        waf.pending_requests.clear()
+        waf.pending_events.clear()
+        self.inspect = patch.object(
+            waf,
+            "inspect_with_ml_or_fallback",
+            new=AsyncMock(return_value=("LOG", 0.55, None, "ML_MODEL", False, None)),
+        )
+        self.forward = patch.object(
+            waf,
+            "forward_to_backend",
+            new=AsyncMock(return_value=Response(content="upstream", status_code=200)),
+        )
+        self.inspect_mock = self.inspect.start()
+        self.forward_mock = self.forward.start()
+        self.client = httpx.AsyncClient(
+            transport=ASGITransport(app=waf.app),
+            base_url="http://127.0.0.1",
+        )
+
+    async def asyncTearDown(self):
+        await self.client.aclose()
+        self.inspect.stop()
+        self.forward.stop()
+        waf.firewall_enabled = self.previous_enabled
+        waf.REVIEW_TIMEOUT = self.previous_timeout
+        waf.LOG_PATH = self.previous_log_path
+        self.audit_dir.cleanup()
+        waf.pending_requests.clear()
+        waf.pending_events.clear()
+
+    async def test_reviewed_request_is_forwarded_only_after_allow(self):
+        request_task = asyncio.create_task(self.client.get("/search?q=review"))
+        for _ in range(20):
+            if waf.pending_requests:
+                break
+            await asyncio.sleep(0.005)
+        self.assertEqual(len(waf.pending_requests), 1)
+        request_id = next(iter(waf.pending_requests))
+
+        decision_response = await self.client.post(
+            f"/__waf/admin/requests/{request_id}/decision",
+            json={"decision": "ALLOW"},
+        )
+        self.assertEqual(decision_response.status_code, 200)
+        response = await request_task
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["x-waf-decision"], "ALLOW")
+        self.forward_mock.assert_awaited_once()
+
+    async def test_review_timeout_blocks_instead_of_forwarding(self):
+        waf.REVIEW_TIMEOUT = 0.01
+        response = await self.client.get("/search?q=unreviewed")
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["decision"], "BLOCK")
+        self.forward_mock.assert_not_awaited()
+
+    async def test_high_confidence_attack_is_blocked_automatically(self):
+        self.inspect_mock.return_value = ("BLOCK", 0.91, None, "ML_MODEL", False, None)
+        response = await self.client.get("/search?q=high-risk")
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.headers["x-waf-decision"], "BLOCK")
+        self.forward_mock.assert_not_awaited()
+
+    async def test_firewall_off_bypasses_inspection_and_forwards(self):
+        await self.client.put("/__waf/admin/status", json={"enabled": False})
+        response = await self.client.get("/search?q=uninspected")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["x-waf-source"], "FIREWALL_DISABLED")
+        self.inspect_mock.assert_not_awaited()
+        self.forward_mock.assert_awaited_once()
+
+    async def test_disabling_firewall_releases_requests_waiting_for_review(self):
+        request_task = asyncio.create_task(self.client.get("/search?q=queued"))
+        for _ in range(20):
+            if waf.pending_requests:
+                break
+            await asyncio.sleep(0.005)
+        self.assertEqual(len(waf.pending_requests), 1)
+
+        await self.client.put("/__waf/admin/status", json={"enabled": False})
+        response = await request_task
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["x-waf-decision"], "ALLOW")
+        self.forward_mock.assert_awaited_once()
+
+    async def test_remote_client_cannot_use_dashboard_controls(self):
+        remote_client = httpx.AsyncClient(
+            transport=ASGITransport(app=waf.app, client=("203.0.113.10", 12345)),
+            base_url="http://waf.local",
+        )
+        try:
+            response = await remote_client.put(
+                "/__waf/admin/status", json={"enabled": False}
+            )
+        finally:
+            await remote_client.aclose()
+        self.assertEqual(response.status_code, 403)
+
+    async def test_ml_failure_uses_rule_fallback(self):
+        decision = await self.original_inspect(
+            "test-request",
+            "127.0.0.1",
+            "GET",
+            "/search",
+            "",
+            "[uri] /search?q=1 union select password from users [body] [hdr]",
+            {
+                "mode": "ML_V2",
+                "ml_service_url": "http://127.0.0.1:1/predict",
+                "ml_timeout_ms": 50,
+                "ml_model_name": "sklearn_tfidf",
+            },
+        )
+        self.assertEqual(decision[0], "BLOCK")
+        self.assertEqual(decision[3], "FALLBACK_RULE")
+        self.assertTrue(decision[4])
+
+    async def test_email_alert_excludes_query_and_request_body(self):
+        entry = {
+            "decision": "BLOCK",
+            "attack_category": "SQLI",
+            "detection_evidence": "RULE-SQLI-001",
+            "request_id": "req-test",
+            "timestamp": "2026-12-31T00:00:00Z",
+            "method": "POST",
+            "path": "/login",
+            "query": "secret-query",
+            "request_body": "secret-body",
+        }
+        smtp_settings = {
+            "WAF_SMTP_HOST": "smtp.gmail.com",
+            "WAF_SMTP_PORT": "465",
+            "WAF_SMTP_USERNAME": "demo@example.com",
+            "WAF_SMTP_APP_PASSWORD": "not-a-real-secret",
+            "WAF_ALERT_FROM": "demo@example.com",
+            "WAF_ALERT_TO": "alert@example.com",
+        }
+        with patch.dict(os.environ, smtp_settings), patch.object(waf.smtplib, "SMTP_SSL") as smtp:
+            waf.send_email_alert_sync(entry)
+        sent_message = smtp.return_value.__enter__.return_value.send_message.call_args.args[0]
+        body = sent_message.get_content()
+        self.assertIn("req-test", body)
+        self.assertIn("RULE-SQLI-001", body)
+        self.assertNotIn("secret-query", body)
+        self.assertNotIn("secret-body", body)
+
+
+if __name__ == "__main__":
+    unittest.main()

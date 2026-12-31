@@ -1,0 +1,4 @@
+/configs/alerts.env
+/data/seclists_payloads.csv
+__pycache__/
+*.py[cod]

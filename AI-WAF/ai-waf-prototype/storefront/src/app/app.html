@@ -1,366 +1,77 @@
-<div class="announcement">
-  <span>AI-WAF · HTTP Payload Classification</span>
-  <span class="announcement-divider">✦</span>
-  <span>Demo local · 127.0.0.1</span>
-  <a href="#security">Mở bảng điều khiển <span aria-hidden="true">↗</span></a>
-</div>
-
-<header class="site-header">
-  <a class="wordmark" href="#security" aria-label="AI-WAF - bảng điều khiển">
-    <span class="wordmark-symbol" aria-hidden="true">A</span>
-    <span>AI-WAF<span class="wordmark-dot">.</span></span>
-  </a>
-
-  <nav class="main-nav" aria-label="Điều hướng chính">
-    <a href="#security">AI-WAF Console</a>
-    <a href="#catalog">Ứng dụng demo</a>
-    <a href="#reviews">Đánh giá</a>
-  </nav>
-
-  <div class="header-actions">
-    <form class="header-search" (ngSubmit)="search()">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.2 4.2"></path></svg>
-      <input
-        aria-label="Tìm sản phẩm"
-        [ngModel]="searchInput()"
-        (ngModelChange)="searchInput.set($event)"
-        name="search"
-        placeholder="Tìm sản phẩm demo..."
-      />
-      @if (searchInput()) {
-        <button class="clear-search" type="button" aria-label="Xóa tìm kiếm" (click)="clearSearch()">×</button>
-      }
-    </form>
-    <button class="icon-button account-button" type="button" aria-label="Tài khoản" (click)="openLogin()">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M4.8 20c.7-3.6 3.2-5.5 7.2-5.5s6.5 1.9 7.2 5.5"></path></svg>
-    </button>
-    <button class="icon-button cart-button" type="button" aria-label="Mở giỏ hàng" (click)="cartOpen.set(true)">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4.5h2l2.1 11.1a1.8 1.8 0 0 0 1.8 1.5h8.4a1.8 1.8 0 0 0 1.8-1.5L21 8H6"></path><circle cx="10" cy="20" r="1"></circle><circle cx="18" cy="20" r="1"></circle></svg>
-      <span class="cart-count">{{ cartCount() }}</span>
-    </button>
+<header class="topbar">
+  <a class="brand" href="#dashboard"><span class="brand-mark">A</span> AI-WAF <span class="brand-sub">JUICE SHOP LAB</span></a>
+  <div class="topbar-status">
+    <span class="status-dot" [class.is-off]="status() && !status()?.enabled"></span>
+    {{ status()?.enabled ? 'Firewall đang bật' : 'Firewall đang tắt' }}
   </div>
 </header>
 
-@if (notice()) {
-  <div class="toast" role="status">
-    <span aria-hidden="true">✓</span> {{ notice() }}
-    <button type="button" aria-label="Đóng thông báo" (click)="notice.set('')">×</button>
-  </div>
-}
-
-<main>
-  <section class="waf-dashboard" id="security">
-    <div class="waf-dashboard-heading">
+<main id="dashboard">
+  <section class="intro">
+    <div>
+      <p class="eyebrow">WEB APPLICATION FIREWALL · LOCAL LAB</p>
+      <h1>Bảo vệ ứng dụng <span>Juice Shop</span></h1>
+      <p class="intro-copy">Request của ứng dụng nạn nhân đi qua reverse proxy AI-WAF. Tấn công có độ tin cậy cao bị chặn; trường hợp chưa chắc chắn được đưa vào hàng đợi duyệt.</p>
+    </div>
+    <div class="firewall-control">
       <div>
-        <div class="eyebrow"><span class="eyebrow-line"></span> MACHINE LEARNING · WEB APPLICATION FIREWALL</div>
-        <h1>AI-WAF <span>Payload Classification</span></h1>
-        <p>Phân tích request HTTP bằng mô hình 1D-CNN, áp dụng chính sách ba vùng và chuyển tiếp an toàn tới ứng dụng lab.</p>
+        <strong>{{ status()?.enabled ? 'Firewall ON' : 'Firewall OFF' }}</strong>
+        <small>{{ status()?.enabled ? 'Đang phân tích request' : 'Request được chuyển tiếp không kiểm tra' }}</small>
       </div>
-      <div class="waf-model-badge"><span class="console-live"></span><span><strong>ML_V2</strong><small>1D-CNN · CSIC 2010</small></span></div>
-    </div>
-
-    <div class="waf-pipeline" aria-label="Luồng xử lý request">
-      <div class="pipeline-node"><span class="pipeline-icon">01</span><span><strong>HTTP Request</strong><small>URI · Body · Headers</small></span></div>
-      <span class="pipeline-arrow" aria-hidden="true">→</span>
-      <div class="pipeline-node pipeline-active"><span class="pipeline-icon">02</span><span><strong>WAF Proxy</strong><small>127.0.0.1:8080</small></span></div>
-      <span class="pipeline-arrow" aria-hidden="true">→</span>
-      <div class="pipeline-node pipeline-active"><span class="pipeline-icon">03</span><span><strong>ML Inference</strong><small>1D-CNN · :8000</small></span></div>
-      <span class="pipeline-arrow" aria-hidden="true">→</span>
-      <div class="pipeline-node"><span class="pipeline-icon">04</span><span><strong>Lab Backend</strong><small>127.0.0.1:5000</small></span></div>
-    </div>
-
-    <div class="waf-policy" aria-label="Ngưỡng quyết định">
-      <article class="policy-card policy-allow"><span class="policy-label"><i></i> ALLOW</span><strong>p &lt; 0.40</strong><small>Cho phép request</small></article>
-      <article class="policy-card policy-log"><span class="policy-label"><i></i> LOG / ALERT</span><strong>0.40 ≤ p &lt; 0.75</strong><small>Ghi nhận, vẫn chuyển tiếp</small></article>
-      <article class="policy-card policy-block"><span class="policy-label"><i></i> BLOCK</span><strong>p ≥ 0.75</strong><small>Chặn · HTTP 403</small></article>
-      <div class="policy-fallback"><strong>Fallback:</strong> dùng rule engine khi ML lỗi hoặc quá 500 ms</div>
-    </div>
-
-    <div class="waf-workbench">
-      <div class="workbench-copy">
-        <span class="workbench-kicker">LIVE REQUEST INSPECTOR</span>
-        <h2>Thử một payload.<br /><em>Xem WAF quyết định.</em></h2>
-        <p>Chọn tình huống mẫu hoặc sửa payload để gửi request thật qua proxy. Kết quả bên dưới được trả về từ model đang chạy.</p>
-        <div class="workbench-note"><span aria-hidden="true">i</span><span>Payload chỉ gửi tới dịch vụ local. Backend lab không chạy SQL, JavaScript hay đọc file.</span></div>
-      </div>
-      <div class="security-console">
-        <div class="console-heading">
-          <div><span class="console-live"></span><strong>Request inspector</strong></div>
-          <span class="console-route">CLIENT <span>→</span> WAF <span>→</span> BACKEND</span>
-        </div>
-        <label class="console-label" for="attack-kind">Tình huống kiểm thử</label>
-        <select id="attack-kind" [ngModel]="attackKind()" (ngModelChange)="setAttackKind($event)" name="attackKind">
-          <option value="SQLi">SQL Injection · POST /login</option>
-          <option value="XSS">XSS · POST /profile</option>
-          <option value="Path Traversal">Path Traversal · GET /view</option>
-        </select>
-        <label class="console-label" for="attack-payload">Payload gửi đi</label>
-        <textarea
-          id="attack-payload"
-          rows="2"
-          [ngModel]="attackPayload()"
-          (ngModelChange)="attackPayload.set($event)"
-          name="attackPayload"
-          spellcheck="false"
-        ></textarea>
-        <button class="button button-coral run-demo" type="button" [disabled]="busy()" (click)="runAttackDemo()">
-          {{ busy() ? 'Đang phân tích…' : 'Phân tích request' }} <span aria-hidden="true">↗</span>
-        </button>
-
-        @if (lastResult(); as result) {
-          <div class="waf-result" [class.result-block]="result.decision === 'BLOCK'" [class.result-log]="result.decision === 'LOG'" [class.result-error]="result.decision === 'ERROR'">
-            <div class="result-top">
-              <div><span class="result-dot"></span><strong>{{ result.decision }}</strong><span class="result-category">{{ result.category || 'HTTP Payload' }}</span></div>
-              <span class="result-status">HTTP {{ result.status || 'ERR' }}</span>
-            </div>
-            @if (result.probability !== null) {
-              <div class="risk-score">
-                <div><span>Attack probability</span><strong>{{ formatProbability(result.probability) }}</strong></div>
-                <div class="risk-track"><span [class.risk-fill-block]="result.decision === 'BLOCK'" [class.risk-fill-log]="result.decision === 'LOG'" [style.width.%]="result.probability * 100"></span></div>
-              </div>
-            }
-            <div class="result-meta">
-              <span>Source <strong>{{ result.decisionSource || 'N/A' }}</strong></span>
-              @if (result.wafLatency !== null) {
-                <span>WAF latency <strong>{{ result.wafLatency }} ms</strong></span>
-              } @else {
-                <span>Round trip <strong>{{ result.latency }} ms</strong></span>
-              }
-              @if (result.fallbackUsed) {
-                <span class="fallback-flag">Rule fallback</span>
-              }
-            </div>
-            @if (result.requestId) {
-              <small class="result-request-id">Request ID: {{ result.requestId }}</small>
-            }
-            <details class="result-details">
-              <summary>Chi tiết response</summary>
-              <pre>{{ result.body }}</pre>
-            </details>
-          </div>
-        } @else {
-          <div class="console-empty"><span>⌁</span><span>Gửi request để xem quyết định, xác suất và nguồn dự đoán.</span></div>
-        }
-      </div>
+      <button type="button" class="toggle" [class.toggle-on]="status()?.enabled" [disabled]="loading()" [attr.aria-pressed]="status()?.enabled" (click)="toggleFirewall()">
+        <span></span><span class="visually-hidden">Bật hoặc tắt firewall</span>
+      </button>
     </div>
   </section>
 
-  <section class="hero">
-    <div class="hero-copy">
-      <div class="eyebrow"><span class="eyebrow-line"></span> Ít hơn, nhưng tốt hơn</div>
-      <h1>Những điều nhỏ,<br /><em>niềm vui lớn.</em></h1>
-      <p>Khám phá những món đồ được chọn lọc để làm mỗi ngày của bạn trở nên có ý nghĩa hơn.</p>
-      <a class="button button-dark" href="#catalog">Khám phá bộ sưu tập <span aria-hidden="true">↗</span></a>
-      <div class="hero-proof">
-        <div class="avatar-stack" aria-hidden="true"><span>MA</span><span>QB</span><span>LT</span></div>
-        <span><strong>2.400+</strong> khách hàng đã tìm thấy món đồ yêu thích</span>
-      </div>
-    </div>
-    <div class="hero-visual">
-      <img
-        src="https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=1600&q=90"
-        alt="Góc sống tối giản với những món đồ được tuyển chọn"
-      />
-      <div class="hero-note">
-        <span class="note-star">✳</span>
-        <span>Curated with<br /><strong>intention.</strong></span>
-      </div>
-      <div class="hero-caption"><span>01 / 04</span><span>THE SLOW LIVING EDIT</span></div>
-    </div>
-    <div class="hero-side-label">THIẾT KẾ CHO NHỮNG NGÀY BÌNH THƯỜNG</div>
+  @if (errorMessage()) {
+    <div class="error-banner" role="alert">{{ errorMessage() }}</div>
+  }
+
+  <section class="policy-row" aria-label="Chính sách xử lý">
+    <article><span class="policy-icon allow-icon">✓</span><div><strong>Cho phép</strong><small>Điểm dưới {{ (status()?.tau_low ?? 0.4) * 100 }}%</small></div></article>
+    <article><span class="policy-icon review-icon">!</span><div><strong>Chờ duyệt</strong><small>{{ (status()?.tau_low ?? 0.4) * 100 }}% – {{ (status()?.tau_high ?? 0.75) * 100 }}% · tối đa {{ status()?.review_timeout_seconds ?? 30 }} giây</small></div></article>
+    <article><span class="policy-icon block-icon">×</span><div><strong>Tự động chặn</strong><small>Từ {{ (status()?.tau_high ?? 0.75) * 100 }}% · HTTP 403</small></div></article>
+    <a class="victim-link" [href]="victimUrl" target="_blank" rel="noopener">Mở Juice Shop ↗</a>
   </section>
 
-  <section class="value-strip" aria-label="Cam kết của Morrow">
-    <div><span class="value-icon">✳</span><span>Chọn lọc có chủ đích</span></div>
-    <div><span class="value-icon">⌁</span><span>Chất lượng vượt thời gian</span></div>
-    <div><span class="value-icon">♡</span><span>Gói ghém bằng sự tử tế</span></div>
-    <div><span class="value-icon">↗</span><span>Giao hàng toàn quốc</span></div>
-  </section>
-
-  <section class="catalog section-wrap" id="catalog">
+  <section class="review-section" aria-labelledby="review-heading">
     <div class="section-heading">
-      <div>
-        <div class="eyebrow"><span class="eyebrow-line"></span> THE GOOD FINDS</div>
-        <h2>Món đồ đáng để <em>giữ lâu.</em></h2>
-      </div>
-      <a class="text-link" href="#catalog">Xem tất cả sản phẩm <span aria-hidden="true">↗</span></a>
+      <div><p class="eyebrow">HUMAN REVIEW</p><h2 id="review-heading">Request chờ quyết định</h2></div>
+      <div class="queue-count">{{ pendingRequests().length }} đang chờ</div>
     </div>
-
-    <div class="catalog-toolbar">
-      <div class="category-list" aria-label="Lọc theo danh mục">
-        @for (category of categories; track category) {
-          <button
-            type="button"
-            class="category-chip"
-            [class.category-active]="activeCategory() === category"
-            (click)="selectCategory(category)"
-          >{{ category }}</button>
-        }
-      </div>
-      <span class="product-count">{{ filteredProducts().length }} món đồ</span>
-    </div>
-
-    @if (filteredProducts().length) {
-      <div class="product-grid">
-        @for (product of filteredProducts(); track product.id) {
-          <article class="product-card">
-            <div class="product-image" [class]="'product-image tone-' + product.color">
-              <img [src]="product.image" [alt]="product.name" loading="lazy" />
-              @if (product.badge) {
-                <span class="product-badge">{{ product.badge }}</span>
-              }
-              <button
-                class="quick-add"
-                type="button"
-                [attr.aria-label]="'Thêm ' + product.name + ' vào giỏ'"
-                (click)="addToCart(product)"
-              >+</button>
+    @if (pendingRequests().length) {
+      <div class="request-list">
+        @for (item of pendingRequests(); track item.request_id) {
+          <article class="request-card">
+            <div class="request-top">
+              <div class="attack-name"><span class="review-badge">CẦN DUYỆT</span><strong>{{ item.attack_category }}</strong></div>
+              <span class="risk-value">{{ formatProbability(item.attack_probability) }} nguy cơ</span>
             </div>
-            <div class="product-info">
-              <div class="product-category">{{ product.category }}</div>
-              <div class="product-title-row">
-                <h3>{{ product.name }}</h3>
-                <span class="product-rating"><span>★</span> {{ product.rating }}</span>
-              </div>
-              <div class="product-bottom">
-                <span class="product-price">{{ formatPrice(product.price) }}</span>
-                <span class="review-count">({{ product.reviews }} đánh giá)</span>
-              </div>
+            <div class="request-route"><code>{{ item.method }}</code> <code>{{ item.path }}</code></div>
+            <p class="evidence"><strong>Dấu hiệu:</strong> {{ item.detection_evidence }}</p>
+            <div class="request-meta">ID {{ item.request_id }} <span>·</span> {{ item.timestamp }}</div>
+            <div class="decision-actions">
+              <button type="button" class="decision-button allow-button" [disabled]="busyRequests().has(item.request_id)" (click)="decide(item.request_id, 'ALLOW')">Cho phép request</button>
+              <button type="button" class="decision-button block-button" [disabled]="busyRequests().has(item.request_id)" (click)="decide(item.request_id, 'BLOCK')">Chặn request</button>
             </div>
           </article>
         }
       </div>
     } @else {
-      <div class="empty-products">
-        <span>✳</span>
-        <h3>Chưa tìm thấy món đồ này</h3>
-        <p>Thử một từ khóa khác hoặc khám phá tất cả sản phẩm nhé.</p>
-        <button class="button button-outline" type="button" (click)="clearSearch()">Xem tất cả</button>
-      </div>
+      <div class="empty-queue"><span>✓</span><strong>Không có request cần duyệt</strong><small>Phát hiện nằm trong vùng nghi vấn sẽ xuất hiện tại đây.</small></div>
     }
   </section>
 
-  <section class="story-band">
-    <div class="story-image">
-      <img
-        src="https://images.unsplash.com/photo-1449247709967-d4461a6a6103?auto=format&fit=crop&w=1200&q=85"
-        alt="Không gian sống ấm áp, tối giản"
-        loading="lazy"
-      />
-      <span class="image-stamp">LIVE<br />LIGHTLY</span>
+  <section class="victim-section" aria-labelledby="victim-heading">
+    <div class="section-heading victim-heading">
+      <div><p class="eyebrow">ISOLATED VULNERABLE TARGET</p><h2 id="victim-heading">OWASP Juice Shop</h2></div>
+      <span class="local-only">Chỉ chạy local · :8081 → WAF :8080</span>
     </div>
-    <div class="story-copy">
-      <div class="eyebrow"><span class="eyebrow-line"></span> A LITTLE MORE INTENTIONAL</div>
-      <h2>Mua ít hơn.<br /><em>Chọn tốt hơn.</em></h2>
-      <p>Chúng mình tin một món đồ tốt không chỉ đẹp trong hôm nay. Nó nên hữu ích, bền bỉ và khiến bạn vui mỗi lần chạm vào.</p>
-      <a class="text-link" href="#reviews">Tìm hiểu câu chuyện của chúng mình <span aria-hidden="true">↗</span></a>
-    </div>
-  </section>
-
-  <section class="reviews-section section-wrap" id="reviews">
-    <div class="section-heading reviews-heading">
-      <div>
-        <div class="eyebrow"><span class="eyebrow-line"></span> NOTES FROM YOU</div>
-        <h2>Những lời yêu <em>thương.</em></h2>
-      </div>
-      <div class="review-score"><strong>4.9</strong><span><span class="stars">★★★★★</span><small>Từ hơn 680 đánh giá</small></span></div>
-    </div>
-
-    <div class="review-layout">
-      <div class="review-list">
-        @for (review of reviews(); track $index) {
-          <article class="review-card">
-            <div class="review-card-top"><span class="stars">{{ '★★★★★'.slice(0, review.rating) }}</span><span class="review-verified">✓ Đã mua hàng</span></div>
-            <p>“{{ review.text }}”</p>
-            <div class="review-author"><span class="author-avatar">{{ review.name.slice(0, 1) }}</span><span><strong>{{ review.name }}</strong><small>{{ review.product }}</small></span></div>
-          </article>
-        }
-      </div>
-      <form class="review-form" (ngSubmit)="submitReview()">
-        <div class="form-kicker">YOUR NOTE MATTERS</div>
-        <h3>Chia sẻ trải nghiệm</h3>
-        <p class="form-description">Một lời nhắn nhỏ của bạn có thể giúp ai đó chọn được món đồ phù hợp.</p>
-        <label for="review-rating">Bạn đánh giá thế nào?</label>
-        <select id="review-rating" [ngModel]="reviewRating()" (ngModelChange)="reviewRating.set(+$event)" name="rating">
-          <option [ngValue]="5">★★★★★ — Tuyệt vời</option>
-          <option [ngValue]="4">★★★★ — Rất tốt</option>
-          <option [ngValue]="3">★★★ — Ổn</option>
-          <option [ngValue]="2">★★ — Chưa tốt</option>
-          <option [ngValue]="1">★ — Cần cải thiện</option>
-        </select>
-        <label for="review-text">Đánh giá của bạn</label>
-        <textarea
-          id="review-text"
-          rows="3"
-          [ngModel]="reviewText()"
-          (ngModelChange)="reviewText.set($event)"
-          name="review"
-          placeholder="Món đồ khiến bạn cảm thấy thế nào?"
-        ></textarea>
-        @if (reviewMessage()) {
-          <p class="inline-message">{{ reviewMessage() }}</p>
-        }
-        <button class="button button-dark submit-review" type="submit" [disabled]="busy()">Gửi đánh giá <span aria-hidden="true">↗</span></button>
-        <small class="safe-note">Nội dung được hiển thị an toàn dưới dạng văn bản.</small>
-      </form>
-    </div>
-  </section>
-
-  <section class="newsletter">
-    <div><span class="newsletter-spark">✳</span><h2>Một chút cảm hứng,<br /><em>mỗi tháng một lần.</em></h2></div>
-    <div class="newsletter-form"><input type="email" aria-label="Email của bạn" placeholder="Địa chỉ email của bạn" /><button type="button" aria-label="Đăng ký nhận tin">Tham gia <span aria-hidden="true">↗</span></button></div>
-    <small>Không spam. Chỉ những điều đáng đọc.</small>
+    <p class="victim-note">Mở Juice Shop ở tab riêng; ứng dụng nạn nhân chỉ truy cập qua WAF tại cổng 8080. Giữ dashboard này mở để xử lý cảnh báo.</p>
+    <a class="open-victim" [href]="victimUrl" target="_blank" rel="noopener">Mở ứng dụng nạn nhân ↗</a>
+    <p class="safety-note">Juice Shop cố ý có lỗ hổng và chỉ dành cho kiểm thử local. Không mở cổng demo ra Internet.</p>
   </section>
 </main>
 
-<footer class="site-footer">
-  <a class="wordmark footer-wordmark" href="#security"><span class="wordmark-symbol" aria-hidden="true">A</span><span>AI-WAF<span class="wordmark-dot">.</span></span></a>
-  <span>Chọn điều tốt. Sống chậm hơn một chút.</span>
-  <span>© 2026 Morrow Studio</span>
-</footer>
-
-@if (cartOpen()) {
-  <div class="overlay" (click)="cartOpen.set(false)" (keydown.escape)="cartOpen.set(false)">
-    <aside class="cart-drawer" (click)="$event.stopPropagation()">
-      <div class="drawer-heading"><div><span class="form-kicker">YOUR LITTLE FINDS</span><h2>Giỏ hàng <span>({{ cartCount() }})</span></h2></div><button type="button" aria-label="Đóng giỏ hàng" class="drawer-close" (click)="cartOpen.set(false)">×</button></div>
-      @if (cart().length) {
-        <div class="cart-lines">
-          @for (line of cart(); track line.product.id) {
-            <div class="cart-line">
-              <img [src]="line.product.image" [alt]="line.product.name" />
-              <div class="cart-line-info"><strong>{{ line.product.name }}</strong><small>{{ formatPrice(line.product.price) }}</small><div class="quantity-control"><button type="button" [attr.aria-label]="'Giảm số lượng ' + line.product.name" (click)="changeQuantity(line.product.id, -1)">−</button><span>{{ line.quantity }}</span><button type="button" [attr.aria-label]="'Tăng số lượng ' + line.product.name" (click)="changeQuantity(line.product.id, 1)">+</button></div></div>
-              <strong class="line-total">{{ formatPrice(line.product.price * line.quantity) }}</strong>
-            </div>
-          }
-        </div>
-        <div class="cart-summary"><div><span>Tạm tính</span><strong>{{ formatPrice(cartTotal()) }}</strong></div><small>Phí giao hàng được tính ở bước tiếp theo.</small><button class="button button-dark checkout-button" type="button" (click)="cartOpen.set(false)">Tiến hành thanh toán <span>↗</span></button></div>
-      } @else {
-        <div class="cart-empty"><span>♡</span><h3>Giỏ hàng đang trống</h3><p>Một món đồ nhỏ xinh đang chờ bạn khám phá.</p><button class="button button-dark" type="button" (click)="cartOpen.set(false)">Tiếp tục mua sắm</button></div>
-      }
-    </aside>
-  </div>
-}
-
-@if (loginOpen()) {
-  <div class="overlay" (click)="loginOpen.set(false)" (keydown.escape)="loginOpen.set(false)">
-    <section class="login-modal" (click)="$event.stopPropagation()">
-      <button type="button" aria-label="Đóng đăng nhập" class="drawer-close modal-close" (click)="loginOpen.set(false)">×</button>
-      <div class="login-mark">m<span>.</span></div>
-      <div class="eyebrow"><span class="eyebrow-line"></span> WELCOME BACK</div>
-      <h2>Rất vui gặp lại<br /><em>bạn.</em></h2>
-      <p>Đăng nhập demo để gửi yêu cầu qua lớp bảo vệ AI-WAF.</p>
-      <form (ngSubmit)="signIn()">
-        <label for="login-username">Tên đăng nhập</label>
-        <input id="login-username" [ngModel]="loginUsername()" (ngModelChange)="loginUsername.set($event)" name="username" placeholder="Tên đăng nhập" autocomplete="username" />
-        <label for="login-password">Mật khẩu</label>
-        <input id="login-password" type="password" [ngModel]="loginPassword()" (ngModelChange)="loginPassword.set($event)" name="password" placeholder="Mật khẩu demo" autocomplete="current-password" />
-        <button class="button button-dark" type="submit" [disabled]="busy()">{{ busy() ? 'Đang gửi…' : 'Đăng nhập demo' }} <span>↗</span></button>
-      </form>
-      <small>Đây là luồng demo, không xác thực hoặc lưu mật khẩu.</small>
-    </section>
-  </div>
-}
-
-<a class="security-fab" href="#security" aria-label="Quay lại bảng điều khiển AI-WAF" title="Bảng điều khiển AI-WAF">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.2c0 4.7 3 8.2 7.5 9.8 4.5-1.6 7.5-5.1 7.5-9.8V6L12 3Z"></path><path d="m9 12 2 2 4-4"></path></svg>
-</a>
+<footer>AI-WAF · Demo cục bộ · Không dùng để bảo vệ hệ thống production</footer>

@@ -1,62 +1,88 @@
-# AI-WAF Demo Storefront
+# AI-WAF + OWASP Juice Shop demo
 
-Angular demo UI for the ML/DL-based Web Application Firewall project. The
-dashboard is the landing view: it shows the request path, the ALLOW/LOG/BLOCK
-thresholds, and a live payload inspector. A small Node.js BFF forwards the
-store demo's login, search, review, and document requests through the AI-WAF.
+The demo uses OWASP Juice Shop as an intentionally vulnerable target. Its only
+published port is bound to `127.0.0.1:8081`; clients should access it through
+the AI-WAF at `127.0.0.1:8080`. The Angular dashboard runs at `localhost:4200`
+and can also be hosted by the Node.js server at `127.0.0.1:3000`.
 
-## Run locally
+## Start the isolated target
 
-Start the existing Python services from the `ai-waf-prototype` folder in
-separate PowerShell terminals:
+From the `ai-waf-prototype` directory, run Docker once:
 
 ```powershell
-python -m uvicorn src.backend_app.app:app --host 127.0.0.1 --port 5000
-python -m uvicorn src.ml_service.app:app --host 127.0.0.1 --port 8000
-python -m uvicorn src.waf_proxy.app:app --host 127.0.0.1 --port 8080
+docker run --detach --name ai-waf-juice-shop `
+  --publish 127.0.0.1:8081:3000 `
+  --restart unless-stopped `
+  bkimminich/juice-shop:v20.5.0
 ```
 
-Start the Node.js BFF from the `ai-waf-prototype` folder:
+If the named container already exists, start it with
+`docker start ai-waf-juice-shop`. Open Juice Shop through the dashboard link;
+it goes through port 8080, not directly to the target on 8081.
+
+## Train the model
+
+The checked-in CSIC dataset is combined with a small, labeled SecLists subset.
+The subset is fetched from pinned SecLists commit
+`cb528684b00d838079054b00e7f79b0843d4433a` and stored locally in the ignored
+`data/seclists_payloads.csv` file.
+SecLists is distributed under the MIT License; this demo uses a small subset
+from `Fuzzing/Databases/SQLi/quick-SQLi.txt` and
+`Fuzzing/XSS/robot-friendly/XSS-Cheat-Sheet-PortSwigger.txt`. Copyright:
+Copyright (c) 2018 Daniel Miessler.
 
 ```powershell
+python -m pip install -r requirements.txt
+python src/training/prepare_seclists_samples.py
+python src/training/train_waf_model.py
+```
+
+The training command saves `models/ai_waf_pipeline.joblib` and
+`models/ai_waf_metadata.json`. The metadata reports test metrics at 0.40,
+0.50, and 0.75 thresholds; the online WAF uses 0.40/0.75 for its tri-zone
+policy. Treat these initial metrics as a baseline, not a claim that adding
+SecLists improves generalization.
+
+## Run the services
+
+Start each service from `ai-waf-prototype` in its own PowerShell terminal:
+
+```powershell
+python -m uvicorn src.ml_service.app:app --host 127.0.0.1 --port 8000
+python -m uvicorn src.waf_proxy.app:app --host 127.0.0.1 --port 8080
 node node-api/server.mjs
 ```
 
-Start Angular in another terminal:
+Then start the Angular dashboard:
 
 ```powershell
 Set-Location storefront
 npm start
 ```
 
-Open `http://localhost:4200`. The AI-WAF dashboard appears first; use the
-payload inspector to send SQLi, XSS, or path-traversal examples and view the
-decision, attack probability, decision source, fallback status, WAF latency,
-and request ID. The Angular dev server forwards `/api` to the
-Node server on port 3000; Node forwards only the four allowlisted demo routes to
-the AI-WAF on port 8080.
+Open `http://localhost:4200`. Use the dashboard to turn the firewall on/off,
+review pending requests, and allow or block them. Requests at or above 0.75
+are automatically blocked with HTTP 403. Scores from 0.40 to below 0.75 wait
+for a dashboard decision; if no decision arrives within 30 seconds, the WAF
+blocks the request. Scores below 0.40 are forwarded. The WAF falls back to its
+deterministic rule engine if ML inference is unavailable.
 
-For a single Node-hosted production preview, build Angular and start Node:
+## Optional Gmail alerts
 
-```powershell
-Set-Location storefront
-npm run build
-Set-Location ..
-node node-api/server.mjs
-```
+Copy `configs/alerts.env.example` to `configs/alerts.env` and fill in the
+values on the machine running the WAF. For Gmail, create an App Password and
+put it in `WAF_SMTP_APP_PASSWORD`; do not use your normal Gmail password.
+Configure `WAF_SMTP_USERNAME`, `WAF_ALERT_FROM`, and `WAF_ALERT_TO` as well.
+The local `configs/alerts.env` is ignored by Git. Alert emails include the
+decision, category, matched indicator, request ID, timestamp, and endpoint,
+but never include the query string, headers, or request body. Email delivery
+is optional; dashboard alerts and audit logs remain available without it.
 
-Then open `http://127.0.0.1:3000`.
+## Safety and limits
 
-## Store and security demo
-
-The dashboard displays the configured 1D-CNN / CSIC 2010 model profile and
-policy thresholds (ALLOW below 0.40, LOG from 0.40 to below 0.75, BLOCK from
-0.75). The WAF returns decision metadata in response headers for the UI; the
-same prediction details are also written to the audit log.
-
-The catalog, cart, and sample reviews use in-memory demo data. The login form
-does not authenticate users or persist passwords. The security lab sends sample
-SQLi, XSS, and path-traversal strings to the local AI-WAF so its ALLOW/LOG/BLOCK
-decision can be observed. The demo backend does not execute SQL or JavaScript
-and does not read requested files. Review text is displayed as escaped Angular
-text, not interpreted as HTML.
+This is a local educational lab, not a production WAF. Keep the victim and
+dashboard bound to loopback, do not expose the intentionally vulnerable target
+to the Internet, and do not send third-party traffic through the proxy. The
+proxy handles HTTP request inspection and does not proxy WebSocket upgrades.
+Firewall-off mode deliberately bypasses inspection and should only be used
+inside the isolated lab.

@@ -1,15 +1,19 @@
+import asyncio
 import json
 import logging
 import math
 import os
+import smtplib
 import time
 from datetime import datetime, timezone
+from email.message import EmailMessage
 from pathlib import Path
 from typing import Any, Dict
 
 import httpx
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from src.common.parser import build_raw_payload, canonicalize_text
 from src.common.rule_engine import evaluate_rules
@@ -25,16 +29,189 @@ LOG_PATH = Path(WAF_CONFIG["audit_log_path"])
 if not LOG_PATH.is_absolute():
     LOG_PATH = PROJECT_ROOT / LOG_PATH
 MAX_DEPTH: int = WAF_CONFIG.get("canonicalization_max_depth", 2)
+MAX_BODY_BYTES: int = WAF_CONFIG.get("max_body_bytes", 1_048_576)
 UPSTREAM_TIMEOUT: float = WAF_CONFIG.get("upstream_timeout_ms", 2000) / 1000.0
 ML_SERVICE_URL: str = WAF_CONFIG.get("ml_service_url", "http://127.0.0.1:8000/predict")
 ML_MODEL_NAME: str = WAF_CONFIG.get("ml_model_name", "cnn1d")
 ML_TIMEOUT: float = WAF_CONFIG.get("ml_timeout_ms", 500) / 1000.0
+TAU_LOW: float = WAF_CONFIG.get("tau_low", 0.40)
+TAU_HIGH: float = WAF_CONFIG.get("tau_high", 0.75)
+REVIEW_TIMEOUT: int = WAF_CONFIG.get("review_timeout_seconds", 30)
+ALERTS_PATH = PROJECT_ROOT / "configs" / "alerts.env"
 
 LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="AI-WAF Reverse Proxy", version="2.0.0")
 _request_counter = 0
 logger = logging.getLogger(__name__)
+firewall_enabled = True
+pending_requests: Dict[str, Dict[str, Any]] = {}
+pending_events: Dict[str, asyncio.Event] = {}
+
+
+def load_alert_settings() -> Dict[str, str]:
+    settings = dict(os.environ)
+    if not ALERTS_PATH.exists():
+        return settings
+    with ALERTS_PATH.open("r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, value = line.split("=", 1)
+            settings.setdefault(key.strip(), value.strip().strip("\"'"))
+    return settings
+
+
+def send_email_alert_sync(entry: Dict[str, Any]) -> None:
+    settings = load_alert_settings()
+    host = settings.get("WAF_SMTP_HOST", "")
+    username = settings.get("WAF_SMTP_USERNAME", "")
+    password = settings.get("WAF_SMTP_APP_PASSWORD", "")
+    recipient = settings.get("WAF_ALERT_TO", "")
+    sender = settings.get("WAF_ALERT_FROM", username)
+    if not all((host, username, password, recipient, sender)):
+        return
+
+    message = EmailMessage()
+    message["Subject"] = f"AI-WAF: {entry['decision']} {entry['attack_category']}"
+    message["From"] = sender
+    message["To"] = recipient
+    message.set_content(
+        "AI-WAF phát hiện một request cần chú ý.\n\n"
+        f"Quyết định: {entry['decision']}\n"
+        f"Loại phát hiện: {entry['attack_category']}\n"
+        f"Dấu hiệu: {entry['detection_evidence']}\n"
+        f"Request ID: {entry['request_id']}\n"
+        f"Thời điểm UTC: {entry['timestamp']}\n"
+        f"Endpoint: {entry['method']} {entry['path']}\n"
+        "Mở dashboard: http://localhost:4200\n"
+        "\nEmail không chứa URL query, header, hoặc request body.\n"
+    )
+    port = int(settings.get("WAF_SMTP_PORT", "465"))
+    with smtplib.SMTP_SSL(host, port, timeout=5) as smtp:
+        smtp.login(username, password)
+        smtp.send_message(message)
+
+
+async def send_email_alert(entry: Dict[str, Any]) -> None:
+    settings = load_alert_settings()
+    if not any(
+        settings.get(key)
+        for key in ("WAF_SMTP_HOST", "WAF_SMTP_USERNAME", "WAF_SMTP_APP_PASSWORD", "WAF_ALERT_TO")
+    ):
+        return
+    required = ("WAF_SMTP_HOST", "WAF_SMTP_USERNAME", "WAF_SMTP_APP_PASSWORD", "WAF_ALERT_TO")
+    missing = [key for key in required if not settings.get(key)]
+    if missing:
+        logger.error("Email alerts are configured incompletely; missing: %s", ", ".join(missing))
+        return
+    try:
+        await asyncio.to_thread(send_email_alert_sync, entry)
+    except (OSError, smtplib.SMTPException, ValueError) as exc:
+        logger.error("Could not send AI-WAF email alert for %s: %s", entry["request_id"], exc)
+
+
+def is_local_admin_request(request: Request) -> bool:
+    return request.client is not None and request.client.host in ("127.0.0.1", "::1", "testclient")
+
+
+class FirewallUpdate(BaseModel):
+    enabled: bool
+
+
+class ReviewDecision(BaseModel):
+    decision: str
+
+
+@app.get("/__waf/admin/status")
+async def get_firewall_status(request: Request):
+    if not is_local_admin_request(request):
+        raise HTTPException(status_code=403, detail="Local dashboard access only")
+    return {
+        "enabled": firewall_enabled,
+        "tau_low": TAU_LOW,
+        "tau_high": TAU_HIGH,
+        "review_timeout_seconds": REVIEW_TIMEOUT,
+        "pending_count": len(pending_requests),
+    }
+
+
+@app.put("/__waf/admin/status")
+async def update_firewall_status(payload: FirewallUpdate, request: Request):
+    global firewall_enabled
+    if not is_local_admin_request(request):
+        raise HTTPException(status_code=403, detail="Local dashboard access only")
+    firewall_enabled = payload.enabled
+    if not firewall_enabled:
+        for request_id, entry in list(pending_requests.items()):
+            entry["review_decision"] = "ALLOW"
+            pending_events[request_id].set()
+    logger.warning("AI-WAF firewall %s from local dashboard", "enabled" if firewall_enabled else "disabled")
+    return {"enabled": firewall_enabled}
+
+
+@app.get("/__waf/admin/requests")
+async def get_pending_requests(request: Request):
+    if not is_local_admin_request(request):
+        raise HTTPException(status_code=403, detail="Local dashboard access only")
+    return {"requests": list(pending_requests.values())}
+
+
+@app.post("/__waf/admin/requests/{request_id}/decision")
+async def decide_pending_request(request_id: str, payload: ReviewDecision, request: Request):
+    if not is_local_admin_request(request):
+        raise HTTPException(status_code=403, detail="Local dashboard access only")
+    if payload.decision not in ("ALLOW", "BLOCK"):
+        raise HTTPException(status_code=422, detail="Decision must be ALLOW or BLOCK")
+    entry = pending_requests.get(request_id)
+    event = pending_events.get(request_id)
+    if entry is None or event is None:
+        raise HTTPException(status_code=404, detail="Request is no longer awaiting review")
+    entry["review_decision"] = payload.decision
+    event.set()
+    return {"request_id": request_id, "decision": payload.decision}
+
+
+async def forward_to_backend(
+    request: Request,
+    path: str,
+    query_string: str,
+    body_bytes: bytes,
+    headers_dict: Dict[str, str],
+    decision: str,
+    request_id: str,
+) -> Response:
+    target_url = f"{BACKEND_URL}{path}"
+    if query_string:
+        target_url = f"{target_url}?{query_string}"
+    forward_headers = {
+        k: v for k, v in headers_dict.items()
+        if k.lower() not in ("host", "content-length", "connection")
+    }
+    forward_headers["X-WAF-Decision"] = decision
+    forward_headers["X-WAF-Request-ID"] = request_id
+    async with httpx.AsyncClient(timeout=UPSTREAM_TIMEOUT, follow_redirects=False) as client:
+        upstream_resp = await client.request(
+            method=request.method,
+            url=target_url,
+            headers=forward_headers,
+            content=body_bytes,
+        )
+    response_headers = {
+        key: value for key, value in upstream_resp.headers.items()
+        if key.lower() not in (
+            "content-length", "transfer-encoding", "connection", "content-encoding", "set-cookie"
+        )
+    }
+    response = Response(
+        content=upstream_resp.content,
+        status_code=upstream_resp.status_code,
+        headers=response_headers,
+    )
+    for cookie in upstream_resp.headers.get_list("set-cookie"):
+        response.headers.append("set-cookie", cookie)
+    return response
 
 
 def generate_request_id() -> str:
@@ -117,7 +294,10 @@ async def inspect_with_ml_or_fallback(
         return res.decision, res.simulated_score, res.matched_rule, "FALLBACK_RULE", True, res.category
 
 
-@app.api_route("/{full_path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
+@app.api_route(
+    "/{full_path:path}",
+    methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS", "HEAD"],
+)
 async def waf_intercept(request: Request, full_path: str):
     start_ns = time.perf_counter_ns()
     request_id = request.headers.get("x-test-request-id") or generate_request_id()
@@ -127,46 +307,72 @@ async def waf_intercept(request: Request, full_path: str):
     path = "/" + full_path if not full_path.startswith("/") else full_path
     query_string = request.url.query
     body_bytes = await request.body()
+    if len(body_bytes) > MAX_BODY_BYTES:
+        return JSONResponse(status_code=413, content={"detail": "Request body exceeds the demo limit."})
     body_text = body_bytes.decode("utf-8", errors="replace")
     headers_dict = dict(request.headers)
 
     raw_payload = build_raw_payload(method, path, query_string, body_text, headers_dict)
     canonical_payload = canonicalize_text(raw_payload, max_depth=MAX_DEPTH)
-    (
-        decision,
-        attack_probability,
-        matched_rule,
-        decision_source,
-        fallback_used,
-        attack_category,
-    ) = await inspect_with_ml_or_fallback(
-        request_id,
-        request.client.host if request.client else "127.0.0.1",
-        method,
-        path,
-        raw_payload,
-        canonical_payload,
-        WAF_CONFIG,
+    rule_evidence = evaluate_rules(canonical_payload)
+    if not firewall_enabled:
+        decision, attack_probability, matched_rule = "ALLOW", 0.0, None
+        decision_source, fallback_used, attack_category = "FIREWALL_DISABLED", False, "UNINSPECTED"
+    else:
+        (
+            decision,
+            attack_probability,
+            matched_rule,
+            decision_source,
+            fallback_used,
+            attack_category,
+        ) = await inspect_with_ml_or_fallback(
+            request_id,
+            request.client.host if request.client else "127.0.0.1",
+            method,
+            path,
+            raw_payload,
+            canonical_payload,
+            WAF_CONFIG,
+        )
+
+    if firewall_enabled:
+        decision = (
+            "ALLOW"
+            if attack_probability < TAU_LOW
+            else "LOG"
+            if attack_probability < TAU_HIGH
+            else "BLOCK"
+        )
+    matched_rule = matched_rule or rule_evidence.matched_rule
+    if attack_probability >= TAU_LOW and rule_evidence.category != "BENIGN":
+        attack_category = rule_evidence.category
+    elif attack_probability >= TAU_LOW and not attack_category:
+        attack_category = "UNCLASSIFIED"
+    detection_evidence = matched_rule or (
+        f"AI attack probability {attack_probability:.0%}; no explicit signature matched"
     )
+    if not firewall_enabled:
+        detection_evidence = "Inspection bypassed because firewall is disabled"
 
-    if decision == "BLOCK":
+    audit_entry = {
+        "request_id": request_id,
+        "timestamp": timestamp,
+        "method": method,
+        "path": path,
+        "attack_probability": attack_probability,
+        "matched_rule": matched_rule,
+        "attack_category": attack_category,
+        "detection_evidence": detection_evidence,
+        "decision_source": decision_source,
+        "fallback_used": fallback_used,
+    }
+
+    if firewall_enabled and decision == "BLOCK":
         total_latency_ms = round((time.perf_counter_ns() - start_ns) / 1_000_000, 2)
-        audit_entry = {
-            "request_id": request_id,
-            "timestamp": timestamp,
-            "method": method,
-            "path": path,
-            "decision": "BLOCK",
-            "http_status_returned": 403,
-            "attack_probability": attack_probability,
-            "matched_rule": matched_rule,
-            "attack_category": attack_category,
-            "decision_source": decision_source,
-            "fallback_used": fallback_used,
-            "total_waf_latency_ms": total_latency_ms,
-        }
+        audit_entry.update(decision="BLOCK", http_status_returned=403, total_waf_latency_ms=total_latency_ms)
         write_audit_log(audit_entry)
-
+        asyncio.create_task(send_email_alert({**audit_entry, "detection_evidence": detection_evidence}))
         return JSONResponse(
             status_code=403,
             content={
@@ -175,6 +381,7 @@ async def waf_intercept(request: Request, full_path: str):
                 "decision": "BLOCK",
                 "matched_rule": matched_rule,
                 "category": attack_category,
+                "detection_evidence": detection_evidence,
                 "message": "Request rejected by AI-WAF.",
             },
             headers=decision_headers(
@@ -187,79 +394,82 @@ async def waf_intercept(request: Request, full_path: str):
             ),
         )
 
-    target_url = f"{BACKEND_URL}{path}"
-    if query_string:
-        target_url = f"{target_url}?{query_string}"
+    if firewall_enabled and decision == "LOG":
+        entry = {
+            **audit_entry,
+            "expires_at": (datetime.now(timezone.utc).timestamp() + REVIEW_TIMEOUT),
+        }
+        event = asyncio.Event()
+        pending_requests[request_id] = entry
+        pending_events[request_id] = event
+        asyncio.create_task(send_email_alert({**entry, "decision": "REVIEW_REQUIRED"}))
+        try:
+            await asyncio.wait_for(event.wait(), timeout=REVIEW_TIMEOUT)
+            decision = entry["review_decision"]
+        except asyncio.TimeoutError:
+            decision = "BLOCK"
+            logger.warning("Review timed out; blocking request %s", request_id)
+        finally:
+            pending_requests.pop(request_id, None)
+            pending_events.pop(request_id, None)
 
-    forward_headers = {
-        k: v
-        for k, v in headers_dict.items()
-        if k.lower() not in ("host", "content-length")
-    }
-    forward_headers["X-WAF-Decision"] = decision
-    forward_headers["X-WAF-Request-ID"] = request_id
+        if decision == "BLOCK":
+            total_latency_ms = round((time.perf_counter_ns() - start_ns) / 1_000_000, 2)
+            audit_entry.update(
+                decision="BLOCK",
+                http_status_returned=403,
+                total_waf_latency_ms=total_latency_ms,
+                review_decision=entry.get("review_decision", "TIMEOUT"),
+            )
+            write_audit_log(audit_entry)
+            if entry.get("review_decision") is None:
+                asyncio.create_task(send_email_alert({**audit_entry, "decision": "BLOCK_TIMEOUT"}))
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "waf_status": "BLOCKED",
+                    "request_id": request_id,
+                    "decision": "BLOCK",
+                    "category": attack_category,
+                    "detection_evidence": detection_evidence,
+                    "message": "Request blocked by dashboard decision or review timeout.",
+                },
+                headers=decision_headers(
+                    request_id, "BLOCK", attack_probability, decision_source,
+                    fallback_used, total_latency_ms,
+                ),
+            )
+        audit_entry["review_decision"] = "ALLOW"
 
     try:
-        async with httpx.AsyncClient(timeout=UPSTREAM_TIMEOUT) as client:
-            upstream_resp = await client.request(
-                method=method,
-                url=target_url,
-                headers=forward_headers,
-                content=body_bytes,
-            )
-        status_code = upstream_resp.status_code
-        resp_content = upstream_resp.content
-        resp_media_type = upstream_resp.headers.get("content-type", "application/json")
+        upstream_response = await forward_to_backend(
+            request, path, query_string, body_bytes, headers_dict, decision, request_id
+        )
     except httpx.RequestError as exc:
         total_latency_ms = round((time.perf_counter_ns() - start_ns) / 1_000_000, 2)
-        write_audit_log(
-            {
-                "request_id": request_id,
-                "timestamp": timestamp,
-                "method": method,
-                "path": path,
-                "decision": decision,
-                "http_status_returned": 502,
-                "attack_probability": attack_probability,
-                "matched_rule": matched_rule,
-                "attack_category": attack_category,
-                "decision_source": decision_source,
-                "fallback_used": fallback_used,
-                "total_waf_latency_ms": total_latency_ms,
-            }
-        )
+        audit_entry.update(decision=decision, http_status_returned=502, total_waf_latency_ms=total_latency_ms)
+        write_audit_log(audit_entry)
         return JSONResponse(
             status_code=502,
             content={"waf_status": "UPSTREAM_ERROR", "detail": str(exc)},
         )
 
     total_latency_ms = round((time.perf_counter_ns() - start_ns) / 1_000_000, 2)
-    audit_entry = {
-        "request_id": request_id,
-        "timestamp": timestamp,
-        "method": method,
-        "path": path,
-        "decision": decision,
-        "http_status_returned": status_code,
-        "attack_probability": attack_probability,
-        "matched_rule": matched_rule,
-        "attack_category": attack_category,
-        "decision_source": decision_source,
-        "fallback_used": fallback_used,
-        "total_waf_latency_ms": total_latency_ms,
-    }
+    audit_entry.update(
+        decision=decision,
+        http_status_returned=upstream_response.status_code,
+        total_waf_latency_ms=total_latency_ms,
+    )
     write_audit_log(audit_entry)
 
-    return Response(
-        content=resp_content,
-        status_code=status_code,
-        media_type=resp_media_type,
-        headers=decision_headers(
+    upstream_response.headers.update(
+        decision_headers(
             request_id,
             decision,
             attack_probability,
             decision_source,
             fallback_used,
             total_latency_ms,
-        ),
+        )
     )
+    return upstream_response

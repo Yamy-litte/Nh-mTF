@@ -2,9 +2,8 @@ $ErrorActionPreference = 'Stop'
 
 $script:ProjectRoot = (Resolve-Path -LiteralPath $PSScriptRoot).Path
 $script:PowerShellExe = (Get-Process -Id $PID).Path
-$script:DemoPorts = @(5000, 8000, 8080, 3000, 4200)
+$script:DemoPorts = @(8000, 8080, 3000, 4200, 8081)
 $script:PythonServices = @{
-    5000 = 'src.backend_app.app'
     8000 = 'src.ml_service.app'
     8080 = 'src.waf_proxy.app'
 }
@@ -103,34 +102,63 @@ function Stop-DemoServices {
     }
 }
 
+function Start-JuiceShop {
+    $state = docker container inspect --format '{{.State.Status}}' ai-waf-juice-shop 2>$null
+    if ($LASTEXITCODE -eq 0) {
+        if ($state -eq 'running') {
+            Write-Host 'OWASP Juice Shop is already running on 127.0.0.1:8081.' -ForegroundColor Green
+            return
+        }
+        docker start ai-waf-juice-shop | Out-Null
+    }
+    else {
+        docker run --detach --name ai-waf-juice-shop `
+            --publish 127.0.0.1:8081:3000 `
+            --restart unless-stopped `
+            bkimminich/juice-shop:v20.5.0 | Out-Null
+    }
+    if ($LASTEXITCODE -ne 0) { throw 'Could not start the isolated Juice Shop container.' }
+    $juiceShopReady = $false
+    for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        try {
+            Invoke-WebRequest -Uri 'http://127.0.0.1:8081' -TimeoutSec 2 | Out-Null
+            $juiceShopReady = $true
+            break
+        }
+        catch {
+            Start-Sleep -Seconds 2
+        }
+    }
+    if (-not $juiceShopReady) { throw 'Juice Shop did not respond on 127.0.0.1:8081 within 60 seconds.' }
+    Write-Host 'OWASP Juice Shop is available at http://127.0.0.1:8081.' -ForegroundColor Green
+}
+
 function Start-DevMode {
-    Write-Section 'Starting AI-WAF + Morrow Storefront (DEV)'
-    Start-DemoTerminal -Title 'Terminal 1 - Backend Lab :5000' `
-        -Command 'python -m uvicorn src.backend_app.app:app --host 127.0.0.1 --port 5000'
-    Start-DemoTerminal -Title 'Terminal 2 - ML Service :8000' `
+    Write-Section 'Starting AI-WAF + OWASP Juice Shop (DEV)'
+    Start-JuiceShop
+    Start-DemoTerminal -Title 'Terminal 1 - ML Service :8000' `
         -Command 'python -m uvicorn src.ml_service.app:app --host 127.0.0.1 --port 8000'
-    Start-DemoTerminal -Title 'Terminal 3 - WAF Proxy :8080' `
+    Start-DemoTerminal -Title 'Terminal 2 - WAF Proxy :8080' `
         -Command 'python -m uvicorn src.waf_proxy.app:app --host 127.0.0.1 --port 8080'
-    Start-DemoTerminal -Title 'Terminal 4 - Node.js BFF :3000' `
+    Start-DemoTerminal -Title 'Terminal 3 - Node.js Dashboard :3000' `
         -Command 'node node-api/server.mjs'
-    Start-DemoTerminal -Title 'Terminal 5 - Angular Dev :4200' `
+    Start-DemoTerminal -Title 'Terminal 4 - Angular Dev :4200' `
         -Command "Set-Location -LiteralPath '$(Join-Path $script:ProjectRoot 'storefront')'; npm start"
-    Write-Host 'Five service terminals have been opened.' -ForegroundColor Green
+    Write-Host 'Four service terminals have been opened; Juice Shop runs in Docker.' -ForegroundColor Green
 }
 
 function Start-ProductionPreview {
-    Write-Section 'Starting Production Preview'
+    Write-Section 'Starting AI-WAF + OWASP Juice Shop Preview'
+    Start-JuiceShop
     $storefront = (Join-Path $script:ProjectRoot 'storefront').Replace("'", "''")
     $buildAndRun = "Set-Location -LiteralPath '$storefront'; npm run build; if (`$LASTEXITCODE -ne 0) { throw 'Angular production build failed; Node server was not started.' }; Set-Location -LiteralPath '$($script:ProjectRoot.Replace("'", "''"))'; node node-api/server.mjs"
 
     Start-DemoTerminal -Title 'Preview - Angular Build + Node :3000' -Command $buildAndRun
-    Start-DemoTerminal -Title 'Preview - Backend Lab :5000' `
-        -Command 'python -m uvicorn src.backend_app.app:app --host 127.0.0.1 --port 5000'
     Start-DemoTerminal -Title 'Preview - ML Service :8000' `
         -Command 'python -m uvicorn src.ml_service.app:app --host 127.0.0.1 --port 8000'
     Start-DemoTerminal -Title 'Preview - WAF Proxy :8080' `
         -Command 'python -m uvicorn src.waf_proxy.app:app --host 127.0.0.1 --port 8080'
-    Write-Host 'Preview terminals have been opened. Node starts after a successful Angular build.' -ForegroundColor Green
+    Write-Host 'Preview terminals have been opened. Juice Shop runs in Docker.' -ForegroundColor Green
 }
 
 function Show-SystemHealth {
@@ -195,7 +223,7 @@ function Start-AuditLogViewer {
 }
 
 function Open-Storefront {
-    Write-Section 'Open Morrow Storefront'
+    Write-Section 'Open AI-WAF Dashboard'
     Write-Host '[1] Angular Dev  - http://localhost:4200' -ForegroundColor White
     Write-Host '[2] Production   - http://127.0.0.1:3000' -ForegroundColor White
     $choice = Read-Host 'Select storefront (1 or 2)'
@@ -210,18 +238,18 @@ function Open-Storefront {
 function Show-Menu {
     Clear-Host
     Write-Host '============================================================' -ForegroundColor DarkCyan
-    Write-Host '       AI-WAF + MORROW STOREFRONT DEMO CONTROL' -ForegroundColor Cyan
+    Write-Host '       AI-WAF + OWASP JUICE SHOP DEMO CONTROL' -ForegroundColor Cyan
     Write-Host '============================================================' -ForegroundColor DarkCyan
     Write-Host ''
-    Write-Host ' [1] Start full DEV mode (5 terminals)' -ForegroundColor Green
-    Write-Host ' [2] Start PRODUCTION PREVIEW (Angular build + 3 services)' -ForegroundColor Green
+    Write-Host ' [1] Start full DEV mode (4 terminals + Juice Shop)' -ForegroundColor Green
+    Write-Host ' [2] Start PRODUCTION PREVIEW (Angular build + 3 services + Juice Shop)' -ForegroundColor Green
     Write-Host ' [3] Check system health and service ports' -ForegroundColor White
     Write-Host ' [4] Simulate FALLBACK_RULE (stop ML Service :8000)' -ForegroundColor Yellow
     Write-Host ' [5] Restart ML Service :8000' -ForegroundColor White
-    Write-Host ' [6] Run the 12 automated demo fixtures' -ForegroundColor White
+    Write-Host ' [6] Run the 12 WAF decision fixtures' -ForegroundColor White
     Write-Host ' [7] Open live WAF Audit Log' -ForegroundColor White
-    Write-Host ' [8] Open Morrow Storefront in browser' -ForegroundColor White
-    Write-Host ' [9] Stop all recognized demo services' -ForegroundColor Red
+    Write-Host ' [8] Open AI-WAF Dashboard in browser' -ForegroundColor White
+    Write-Host '[9] Stop recognized demo services and Juice Shop' -ForegroundColor Red
     Write-Host ' [0] Exit' -ForegroundColor Gray
     Write-Host ''
 }
@@ -242,8 +270,13 @@ while (-not $exitMenu) {
             '7' { Start-AuditLogViewer }
             '8' { Open-Storefront }
             '9' {
-                Write-Section 'Stopping recognized AI-WAF + Morrow demo services'
+                Write-Section 'Stopping recognized AI-WAF + Juice Shop demo services'
                 Stop-DemoServices -Ports $script:DemoPorts
+                $container = docker container inspect --format '{{.State.Status}}' ai-waf-juice-shop 2>$null
+                if ($LASTEXITCODE -eq 0 -and $container -eq 'running') {
+                    docker stop ai-waf-juice-shop | Out-Null
+                    Write-Host 'Stopped only the AI-WAF Juice Shop container.' -ForegroundColor Green
+                }
             }
             '0' { $exitMenu = $true }
             default { Write-Host 'Please choose one of the listed options.' -ForegroundColor Yellow }

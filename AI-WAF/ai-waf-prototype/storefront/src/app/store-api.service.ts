@@ -1,38 +1,48 @@
-import { HttpClient, HttpResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, map } from 'rxjs';
+
+export interface WafStatus {
+  enabled: boolean;
+  tau_low: number;
+  tau_high: number;
+  review_timeout_seconds: number;
+  pending_count: number;
+}
+
+export interface WafRequest {
+  request_id: string;
+  timestamp: string;
+  method: string;
+  path: string;
+  attack_probability: number;
+  attack_category: string;
+  detection_evidence: string;
+  expires_at: number;
+}
 
 @Injectable({ providedIn: 'root' })
-export class StoreApiService {
+export class WafApiService {
   constructor(private readonly http: HttpClient) {}
 
-  search(query: string): Observable<HttpResponse<string>> {
-    return this.http.get(`/api/search?q=${encodeURIComponent(query)}`, {
-      observe: 'response',
-      responseType: 'text',
-    });
+  getStatus(): Observable<WafStatus> {
+    return this.http.get<WafStatus>('/api/waf/status');
   }
 
-  login(username: string, password: string): Observable<HttpResponse<string>> {
-    return this.http.post(
-      '/api/login',
-      { username, password },
-      { observe: 'response', responseType: 'text' },
+  setFirewall(enabled: boolean): Observable<Pick<WafStatus, 'enabled'>> {
+    return this.http.put<Pick<WafStatus, 'enabled'>>('/api/waf/status', { enabled });
+  }
+
+  getPendingRequests(): Observable<WafRequest[]> {
+    return this.http
+      .get<{ requests: WafRequest[] }>('/api/waf/requests')
+      .pipe(map((response) => response.requests));
+  }
+
+  decide(requestId: string, decision: 'ALLOW' | 'BLOCK'): Observable<{ decision: string }> {
+    return this.http.post<{ decision: string }>(
+      `/api/waf/requests/${encodeURIComponent(requestId)}/decision`,
+      { decision },
     );
-  }
-
-  submitReview(review: string): Observable<HttpResponse<string>> {
-    return this.http.post(
-      '/api/reviews',
-      { review },
-      { observe: 'response', responseType: 'text' },
-    );
-  }
-
-  viewDocument(file: string): Observable<HttpResponse<string>> {
-    return this.http.get(`/api/document?file=${encodeURIComponent(file)}`, {
-      observe: 'response',
-      responseType: 'text',
-    });
   }
 }
