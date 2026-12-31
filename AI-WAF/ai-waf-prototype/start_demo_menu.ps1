@@ -103,13 +103,20 @@ function Stop-DemoServices {
 }
 
 function Start-JuiceShop {
-    $state = docker container inspect --format '{{.State.Status}}' ai-waf-juice-shop 2>$null
-    if ($LASTEXITCODE -eq 0) {
-        if ($state -eq 'running') {
-            Write-Host 'OWASP Juice Shop is already running on 127.0.0.1:8081.' -ForegroundColor Green
-            return
-        }
+    $state = docker container ls --all `
+        --filter 'name=^/ai-waf-juice-shop$' `
+        --format '{{.State}}'
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Could not query Docker for the Juice Shop container.'
+    }
+
+    if ($state -eq 'running') {
+        Write-Host 'OWASP Juice Shop is already running on 127.0.0.1:8081.' -ForegroundColor Green
+        return
+    }
+    elseif ($state) {
         docker start ai-waf-juice-shop | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'Could not start the existing Juice Shop container.' }
     }
     else {
         docker run --detach --name ai-waf-juice-shop `
@@ -272,9 +279,13 @@ while (-not $exitMenu) {
             '9' {
                 Write-Section 'Stopping recognized AI-WAF + Juice Shop demo services'
                 Stop-DemoServices -Ports $script:DemoPorts
-                $container = docker container inspect --format '{{.State.Status}}' ai-waf-juice-shop 2>$null
-                if ($LASTEXITCODE -eq 0 -and $container -eq 'running') {
+                $container = docker container ls --all `
+                    --filter 'name=^/ai-waf-juice-shop$' `
+                    --format '{{.State}}'
+                if ($LASTEXITCODE -ne 0) { throw 'Could not query Docker for the Juice Shop container.' }
+                if ($container -eq 'running') {
                     docker stop ai-waf-juice-shop | Out-Null
+                    if ($LASTEXITCODE -ne 0) { throw 'Could not stop the Juice Shop container.' }
                     Write-Host 'Stopped only the AI-WAF Juice Shop container.' -ForegroundColor Green
                 }
             }
