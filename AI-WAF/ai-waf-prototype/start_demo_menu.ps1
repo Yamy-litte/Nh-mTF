@@ -147,7 +147,7 @@ function Show-Menu {
     Write-Host ' [2] Kiem tra trang thai cac dich vu' -ForegroundColor White
     Write-Host ' [3] Mo web nan nhan qua AI-WAF :8080' -ForegroundColor White
     Write-Host ' [4] Mo dashboard AI-WAF :4200' -ForegroundColor White
-    Write-Host ' [5] Mo web tan cong (chua phat trien)' -ForegroundColor Yellow
+    Write-Host ' [5] Mo web tan cong / Attack Lab :4200/attack-lab.html' -ForegroundColor Yellow
     Write-Host ' [6] Ngung demo va dong terminal demo' -ForegroundColor Red
     Write-Host ''
 }
@@ -174,8 +174,10 @@ while (-not $exitMenu) {
                 Start-Process 'http://localhost:4200'
             }
             '5' {
-                Write-Section 'Attack web'
-                Write-Host 'Chuc nang nay chua duoc phat trien; se bo sung sau.' -ForegroundColor Yellow
+                if (-not (Test-DemoPort -Port 4200)) {
+                    throw 'Dashboard and Attack Lab are not running on port 4200. Choose 1 first.'
+                }
+                Start-Process 'http://localhost:4200/attack-lab.html'
             }
             '6' {
                 Write-Section 'Stopping AI-WAF + Juice Shop demo'

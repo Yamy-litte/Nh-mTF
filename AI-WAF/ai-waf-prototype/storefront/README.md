@@ -93,8 +93,14 @@ Run `.\start_demo_menu.ps1` from PowerShell. The menu provides:
 2. Check service health and the demo ports.
 3. Open the victim through the WAF at `http://127.0.0.1:8080`.
 4. Open the firewall dashboard at `http://localhost:4200`.
-5. Show that the separate attacker web UI is not implemented yet.
+5. Open the local Attack Lab at `http://localhost:4200/attack-lab.html`, with
+   fixed SQLi, XSS, path traversal, scanner, and brute-force test scenarios.
 6. Stop the Juice Shop container and close only terminals started by this menu.
+
+The Attack Lab only sends fixed scenarios to the local AI-WAF proxy. It does
+not accept arbitrary target URLs or proxy requests to external websites.
+Its local API integration can be checked with
+`node --test node-api/server.test.mjs`.
 
 ## Optional Gmail alerts
 

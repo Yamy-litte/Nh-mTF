@@ -11,6 +11,46 @@ const FRONTEND_DIST = resolve(
     fileURLToPath(new URL('../storefront/dist/storefront/browser', import.meta.url)),
 );
 const MAX_BODY_BYTES = 1024 * 1024;
+const ATTACK_SCENARIOS = {
+  benign: [
+    { method: 'GET', path: '/api/Products', headers: {} },
+  ],
+  sqli: [
+    {
+      method: 'POST',
+      path: '/rest/user/login',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: "' OR 1=1--", password: 'demo-invalid-password' }),
+    },
+  ],
+  xss: [
+    {
+      method: 'GET',
+      path: `/rest/products/search?q=${encodeURIComponent('<svg onload=console.log(1)>')}`,
+      headers: {},
+    },
+  ],
+  path_traversal: [
+    {
+      method: 'GET',
+      path: `/rest/files/download?${new URLSearchParams({ file: '../etc/passwd' })}`,
+      headers: {},
+    },
+  ],
+  scanner: [
+    {
+      method: 'GET',
+      path: '/api/Products',
+      headers: { 'user-agent': 'sqlmap/1.8 AI-WAF-local-demo' },
+    },
+  ],
+  brute_force: Array.from({ length: 6 }, () => ({
+    method: 'POST',
+    path: '/rest/user/login',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'waf-demo@example.invalid', password: 'wrong-demo-password' }),
+  })),
+};
 
 const contentTypes = new Map([
   ['.css', 'text/css; charset=utf-8'],
@@ -69,6 +109,60 @@ async function forwardWafAdmin(request, response, targetPath) {
     'cache-control': 'no-store',
   });
   response.end(Buffer.from(await upstream.arrayBuffer()));
+}
+
+async function runAttackScenario(request, response) {
+  if (request.method !== 'POST') {
+    sendJson(response, 405, { error: 'Method not allowed.' });
+    return;
+  }
+
+  let payload;
+  try {
+    payload = JSON.parse((await readRequestBody(request)).toString('utf8'));
+  } catch (error) {
+    sendJson(response, error.statusCode ?? 400, { error: 'Expected a valid JSON scenario request.' });
+    return;
+  }
+
+  const scenario = ATTACK_SCENARIOS[payload?.scenario];
+  if (!scenario) {
+    sendJson(response, 400, { error: 'Unknown attack scenario.' });
+    return;
+  }
+
+  const results = [];
+  try {
+    for (const attempt of scenario) {
+      const upstream = await fetch(`${WAF_BASE_URL}${attempt.path}`, {
+        method: attempt.method,
+        headers: attempt.headers,
+        body: attempt.body,
+        signal: AbortSignal.timeout(45_000),
+      });
+      const contentType = upstream.headers.get('content-type') ?? '';
+      const body = contentType.includes('application/json')
+        ? await upstream.json().catch(() => ({}))
+        : {};
+      const scoreHeader = upstream.headers.get('x-waf-score');
+      results.push({
+        status: upstream.status,
+        decision: upstream.headers.get('x-waf-decision') ?? body.decision ?? 'UNKNOWN',
+        score: scoreHeader === null ? null : Number(scoreHeader),
+        source: upstream.headers.get('x-waf-source') ?? null,
+        requestId: upstream.headers.get('x-waf-request-id') ?? body.request_id ?? null,
+        category: body.category ?? null,
+        evidence: body.detection_evidence ?? null,
+        recommendation: body.remediation_advice ?? null,
+      });
+    }
+    sendJson(response, 200, { scenario: payload.scenario, results });
+  } catch (error) {
+    sendJson(response, 502, {
+      error: error instanceof Error ? error.message : 'AI-WAF is unavailable.',
+      results,
+    });
+  }
 }
 
 async function serveFrontend(request, response, pathname) {
@@ -135,6 +229,11 @@ const server = createServer(async (request, response) => {
         response.destroy(error instanceof Error ? error : undefined);
       }
     }
+    return;
+  }
+
+  if (url.pathname === '/api/attack/run') {
+    await runAttackScenario(request, response);
     return;
   }
 

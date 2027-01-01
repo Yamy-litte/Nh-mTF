@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Attack Lab | AI-WAF</title>
+    <style>
+      :root { font-family: Inter, "Segoe UI", Arial, sans-serif; color: #1e2922; background: #f4f6f2; font-synthesis: none; }
+      * { box-sizing: border-box; }
+      body { margin: 0; }
+      header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px max(5vw, calc((100vw - 1120px) / 2)); background: #203d30; color: #fff; }
+      header a { color: #fff; text-decoration: none; }
+      .brand { font-weight: 750; letter-spacing: .04em; }
+      nav { display: flex; gap: 18px; font-size: 14px; }
+      main { width: min(1120px, 90vw); margin: 42px auto 72px; }
+      .eyebrow { color: #65796a; font-size: 12px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
+      h1 { margin: 8px 0; color: #203d30; font-size: clamp(30px, 4vw, 44px); }
+      .intro { max-width: 760px; color: #667169; line-height: 1.65; }
+      .warning { margin: 22px 0 30px; padding: 14px 17px; border: 1px solid #e5c587; border-radius: 8px; background: #fff8e8; color: #674d18; line-height: 1.5; }
+      .scenario-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(245px, 1fr)); gap: 14px; }
+      .scenario { display: flex; flex-direction: column; align-items: start; min-height: 190px; padding: 19px; border: 1px solid #dfe5dc; border-radius: 9px; background: #fff; }
+      .scenario h2 { margin: 0 0 9px; color: #294b38; font-size: 18px; }
+      .scenario p { flex: 1; margin: 0 0 18px; color: #707a71; font-size: 14px; line-height: 1.55; }
+      button { padding: 10px 15px; border: 0; border-radius: 5px; background: #315c47; color: #fff; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
+      button:hover { background: #244633; }
+      button:disabled { cursor: wait; opacity: .6; }
+      .results { margin-top: 32px; }
+      .results h2 { color: #203d30; }
+      #status { min-height: 22px; color: #59665c; }
+      .result-list { display: grid; gap: 10px; }
+      .result { padding: 15px 17px; border: 1px solid #dfe5dc; border-left: 4px solid #829587; border-radius: 6px; background: #fff; }
+      .result.block { border-left-color: #bd5746; }
+      .result.log { border-left-color: #d09a35; }
+      .result.allow { border-left-color: #478658; }
+      .result strong { color: #294b38; }
+      .result p { margin: 7px 0 0; color: #616c63; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+      .result code { color: #38463a; }
+      .hint { color: #707a71; font-size: 13px; }
+      @media (max-width: 560px) {
+        header { align-items: start; flex-direction: column; }
+        nav { flex-wrap: wrap; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/attack-lab.html">AI-WAF · ATTACK LAB</a>
+      <nav>
+        <a href="http://localhost:4200">Dashboard</a>
+        <a href="http://127.0.0.1:8080">Juice Shop qua WAF</a>
+      </nav>
+    </header>
+    <main>
+      <p class="eyebrow">Môi trường kiểm thử cục bộ</p>
+      <h1>Mô phỏng tấn công</h1>
+      <p class="intro">Chọn một kịch bản để gửi request mẫu qua AI-WAF tới OWASP Juice Shop. Trang này chỉ dùng các payload dựng sẵn và luôn gửi tới WAF local; không nhận URL đích tùy ý.</p>
+      <div class="warning"><strong>Chỉ dùng trong lab của bạn.</strong> Bật firewall trên dashboard trước khi thử. Cảnh báo vùng nghi vấn sẽ chờ bạn quyết định tối đa 30 giây; hãy để dashboard mở ở tab khác.</div>
+      <p id="firewallStatus" class="hint" aria-live="polite">Đang kiểm tra trạng thái firewall…</p>
+
+      <section class="scenario-grid" aria-label="Kịch bản kiểm thử">
+        <article class="scenario">
+          <h2>Request bình thường</h2>
+          <p>Tải danh sách sản phẩm để đối chiếu luồng hợp lệ.</p>
+          <button type="button" data-scenario="benign">Gửi request bình thường</button>
+        </article>
+        <article class="scenario">
+          <h2>SQL Injection</h2>
+          <p>Thử chuỗi đăng nhập `' OR 1=1--` trong request login.</p>
+          <button type="button" data-scenario="sqli">Thử SQL Injection</button>
+        </article>
+        <article class="scenario">
+          <h2>Cross-Site Scripting (XSS)</h2>
+          <p>Thử dấu hiệu SVG event handler trong truy vấn tìm kiếm.</p>
+          <button type="button" data-scenario="xss">Thử XSS</button>
+        </article>
+        <article class="scenario">
+          <h2>Path Traversal</h2>
+          <p>Thử đường dẫn thoát khỏi thư mục ứng dụng trên route tải tệp.</p>
+          <button type="button" data-scenario="path_traversal">Thử Path Traversal</button>
+        </article>
+        <article class="scenario">
+          <h2>Công cụ dò quét</h2>
+          <p>Kiểm tra phân loại User-Agent mang dấu hiệu sqlmap.</p>
+          <button type="button" data-scenario="scanner">Thử nhận diện scanner</button>
+        </article>
+        <article class="scenario">
+          <h2>Brute Force</h2>
+          <p>Gửi sáu lần đăng nhập sai liên tiếp; ngưỡng demo là 5 lần trong 60 giây.</p>
+          <button type="button" data-scenario="brute_force">Thử Brute Force</button>
+        </article>
+      </section>
+
+      <section class="results" aria-live="polite">
+        <h2>Kết quả</h2>
+        <p id="status">Chưa gửi kịch bản nào.</p>
+        <div id="results" class="result-list"></div>
+        <p class="hint">Kết quả chi tiết và hướng khắc phục cũng xuất hiện trong mục “Cảnh báo gần đây” trên dashboard.</p>
+      </section>
+    </main>
+    <script>
+      const statusElement = document.querySelector('#status');
+      const firewallStatusElement = document.querySelector('#firewallStatus');
+      const resultsElement = document.querySelector('#results');
+      const buttons = [...document.querySelectorAll('[data-scenario]')];
+
+      fetch('/api/waf/status')
+        .then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response.json();
+        })
+        .then((status) => {
+          firewallStatusElement.textContent = status.enabled
+            ? 'Firewall đang BẬT — các kịch bản sẽ được kiểm tra.'
+            : 'Firewall đang TẮT — request sẽ được chuyển tiếp mà không kiểm tra.';
+        })
+        .catch(() => {
+          firewallStatusElement.textContent = 'Không lấy được trạng thái firewall; hãy kiểm tra các dịch vụ demo.';
+        });
+
+      function addText(parent, tag, text) {
+        const element = document.createElement(tag);
+        element.textContent = text;
+        parent.append(element);
+      }
+
+      function attackLabel(category) {
+        const labels = {
+          SQLI: 'SQL Injection',
+          XSS: 'Cross-Site Scripting (XSS)',
+          PATH_TRAVERSAL: 'Path Traversal',
+          AUTOMATED_SCANNER: 'Công cụ dò quét tự động',
+          BRUTE_FORCE: 'Brute Force',
+        };
+        return labels[category] ?? category;
+      }
+
+      function renderResults(results) {
+        resultsElement.replaceChildren();
+        for (const [index, result] of results.entries()) {
+          const card = document.createElement('article');
+          const decision = String(result.decision ?? 'UNKNOWN').toUpperCase();
+          card.className = `result ${decision.toLowerCase()}`;
+          addText(card, 'strong', `Lần ${index + 1}: HTTP ${result.status} · ${decision}`);
+          if (result.category) addText(card, 'p', `Loại: ${attackLabel(result.category)}`);
+          if (result.evidence) addText(card, 'p', `Dấu hiệu: ${result.evidence}`);
+          if (result.recommendation) addText(card, 'p', `Khuyến nghị: ${result.recommendation}`);
+          if (result.score !== null) addText(card, 'p', `Điểm nguy cơ: ${(result.score * 100).toFixed(1)}%`);
+          if (result.requestId) addText(card, 'p', `Request ID: ${result.requestId}`);
+          resultsElement.append(card);
+        }
+      }
+
+      for (const button of buttons) {
+        button.addEventListener('click', async () => {
+          buttons.forEach((item) => { item.disabled = true; });
+          resultsElement.replaceChildren();
+          statusElement.textContent = 'Đang gửi request qua AI-WAF… Nếu đang chờ duyệt, hãy xử lý request trên dashboard.';
+          try {
+            const response = await fetch('/api/attack/run', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ scenario: button.dataset.scenario }),
+            });
+            const data = await response.json();
+            renderResults(data.results ?? []);
+            if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
+            statusElement.textContent = `Hoàn tất kịch bản ${data.scenario}.`;
+          } catch (error) {
+            statusElement.textContent = error instanceof Error ? error.message : 'Không thể kết nối tới AI-WAF.';
+          } finally {
+            buttons.forEach((item) => { item.disabled = false; });
+          }
+        });
+      }
+    </script>
+  </body>
+</html>
