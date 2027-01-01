@@ -43,6 +43,14 @@ export interface WafAlert {
   remediation_advice: string;
   decision: string;
   review_decision?: string;
+  request_details?: {
+    client_ip: string;
+    query_string: string;
+    content_type: string;
+    headers: Array<{ name: string; value: string }>;
+    body: string;
+    body_truncated: boolean;
+  };
 }
 
 @Injectable({ providedIn: 'root' })
