@@ -22,6 +22,14 @@ export interface WafRequest {
   detection_evidence: string;
   remediation_advice: string;
   expires_at: number;
+  request_details: {
+    client_ip: string;
+    query_string: string;
+    content_type: string;
+    headers: Array<{ name: string; value: string }>;
+    body: string;
+    body_truncated: boolean;
+  };
 }
 
 export interface WafAlert {
