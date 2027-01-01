@@ -493,7 +493,7 @@ async def waf_intercept(request: Request, full_path: str):
         )
     elif inspection_bypass:
         decision, attack_probability, matched_rule = "ALLOW", 0.0, None
-        decision_source = "BENIGN_NAVIGATION" if benign_navigation else "STATIC_ASSET"
+        decision_source = "LOGIN_AUTHENTICATION" if login_authentication else ("BENIGN_NAVIGATION" if benign_navigation else "STATIC_ASSET")
         fallback_used, attack_category = False, "BENIGN"
     else:
         (
