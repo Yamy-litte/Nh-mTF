@@ -473,8 +473,12 @@ async def waf_intercept(request: Request, full_path: str):
     raw_payload = build_raw_payload(method, path, query_string, body_text, headers_dict)
     canonical_payload = canonicalize_text(raw_payload, max_depth=MAX_DEPTH)
     rule_evidence = evaluate_rules(canonical_payload)
+    # Authentication failures must reach the backend so the WAF can count
+    # real 401 responses. Explicit attack signatures are still evaluated first
+    # and continue to BLOCK before this bypass can apply.
+    login_authentication = is_login_request and rule_evidence.decision == "ALLOW"
     inspection_bypass = (
-        static_asset or benign_navigation or socketio_transport
+        static_asset or benign_navigation or socketio_transport or login_authentication
     ) and rule_evidence.decision == "ALLOW"
     if not firewall_enabled:
         decision, attack_probability, matched_rule = "ALLOW", 0.0, None
@@ -556,6 +560,12 @@ async def waf_intercept(request: Request, full_path: str):
         detection_evidence = "Tài nguyên tĩnh hợp lệ; bỏ qua phân loại AI"
     elif inspection_bypass and socketio_transport:
         detection_evidence = "Lưu lượng Socket.IO polling/heartbeat; bỏ qua phân loại AI"
+    elif inspection_bypass and login_authentication:
+        detection_evidence = (
+            "Request xác thực đăng nhập không khớp chữ ký tấn công; chuyển đến backend "
+            "để xác thực. AI-WAF chỉ ghi nhận lần đăng nhập thất bại khi backend trả HTTP 401 "
+            "và tự động chặn khi đạt ngưỡng Brute Force."
+        )
     elif forced_detection_evidence:
         detection_evidence = forced_detection_evidence
     elif matched_rule and rule_evidence.matched_indicator:
