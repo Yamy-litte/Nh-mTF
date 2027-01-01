@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Any, Dict
+from urllib.parse import parse_qsl
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -114,6 +115,63 @@ def record_failed_login(client_ip: str, now: float | None = None) -> None:
     current_time = time.monotonic() if now is None else now
     get_recent_login_failure_count(client_ip, current_time)
     failed_login_attempts.setdefault(client_ip, deque()).append(current_time)
+
+
+def redact_sensitive_fields(value: Any) -> Any:
+    sensitive_markers = ("password", "passwd", "token", "secret", "authorization", "cookie", "api_key", "apikey", "otp")
+    if isinstance(value, dict):
+        redacted = {}
+        for key, item in value.items():
+            key_text = str(key).lower().replace("-", "_")
+            redacted[key] = "[REDACTED]" if any(marker in key_text for marker in sensitive_markers) else redact_sensitive_fields(item)
+        return redacted
+    if isinstance(value, list):
+        return [redact_sensitive_fields(item) for item in value]
+    return value
+
+
+def build_review_request_details(client_ip: str, query_string: str, headers_dict: Dict[str, str], body_text: str) -> Dict[str, Any]:
+    sensitive_markers = ("password", "passwd", "token", "secret", "authorization", "cookie", "api_key", "apikey", "otp")
+    safe_query = []
+    for key, value in parse_qsl(query_string, keep_blank_values=True):
+        if any(marker in key.lower().replace("-", "_") for marker in sensitive_markers):
+            value = "[REDACTED]"
+        safe_query.append(f"{key}={value}")
+
+    hidden_headers = {"authorization", "cookie", "set-cookie", "proxy-authorization"}
+    safe_headers = [{"name": key, "value": value[:2000]} for key, value in headers_dict.items() if key.lower() not in hidden_headers]
+    content_type = headers_dict.get("content-type", "")
+    body_preview = body_text[:16000]
+    body_truncated = len(body_text) > 16000
+    if "application/json" in content_type.lower():
+        try:
+            body_preview = json.dumps(redact_sensitive_fields(json.loads(body_preview)), ensure_ascii=False, indent=2)
+        except (ValueError, TypeError):
+            body_preview = "[Không thể phân tích JSON; nội dung được ẩn để tránh lộ dữ liệu nhạy cảm.]"
+    elif "application/x-www-form-urlencoded" in content_type.lower():
+        fields = []
+        for key, value in parse_qsl(body_preview, keep_blank_values=True):
+            if any(marker in key.lower().replace("-", "_") for marker in sensitive_markers):
+                value = "[REDACTED]"
+            fields.append(f"{key}={value}")
+        body_preview = "&".join(fields)
+    elif "multipart/form-data" in content_type.lower():
+        body_preview = "[Nội dung multipart/form-data được ẩn trong bản xem trước.]"
+    else:
+        import re
+        body_preview = re.sub(
+            r"(?i)(password|passwd|token|secret|authorization|api[_-]?key|otp)(\s*[=:]\s*)([^&\s,;}]+)",
+            r"\1\2[REDACTED]",
+            body_preview,
+        )
+    return {
+        "client_ip": client_ip,
+        "query_string": "&".join(safe_query),
+        "content_type": content_type or "Không xác định",
+        "headers": safe_headers,
+        "body": body_preview or "(Request không có body)",
+        "body_truncated": body_truncated,
+    }
 
 
 def load_alert_settings() -> Dict[str, str]:
@@ -560,6 +618,7 @@ async def waf_intercept(request: Request, full_path: str):
     if firewall_enabled and decision == "LOG":
         entry = {
             **audit_entry,
+            "request_details": build_review_request_details(client_ip, query_string, headers_dict, body_text),
             "expires_at": (datetime.now(timezone.utc).timestamp() + REVIEW_TIMEOUT),
         }
         event = asyncio.Event()
