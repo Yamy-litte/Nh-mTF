@@ -297,11 +297,27 @@ class WafReviewFlowTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.post("/rest/user/login", json=login_body)
 
         self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.headers["x-waf-decision"], "BLOCK")
+        self.assertEqual(response.headers["x-waf-source"], "BRUTE_FORCE_RATE_LIMIT")
         self.assertEqual(response.json()["category"], "BRUTE_FORCE")
         self.assertIn("5 failed login attempts", response.json()["detection_evidence"])
         self.assertIn("MFA", response.json()["remediation_advice"])
         self.inspect_mock.assert_not_awaited()
         self.forward_mock.assert_not_awaited()
+
+        # A brute-force block must appear in Detection History, even after
+        # the in-memory alert cache is cleared (simulating a WAF restart).
+        waf.recent_alerts.clear()
+        alerts_response = await self.client.get("/__waf/admin/alerts")
+        self.assertEqual(alerts_response.status_code, 200)
+        alerts = alerts_response.json()["alerts"]
+        brute_force_alert = next(
+            alert for alert in alerts
+            if alert["request_id"] == response.headers["x-waf-request-id"]
+        )
+        self.assertEqual(brute_force_alert["decision"], "BLOCK")
+        self.assertEqual(brute_force_alert["attack_category"], "BRUTE_FORCE")
+        self.assertEqual(brute_force_alert["http_status_returned"], 403)
 
     async def test_successful_login_clears_failed_login_counter(self):
         self.inspect_mock.return_value = ("ALLOW", 0.1, None, "ML_MODEL", False, None)
