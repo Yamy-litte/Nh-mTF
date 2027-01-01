@@ -590,6 +590,7 @@ async def waf_intercept(request: Request, full_path: str):
         "remediation_advice": remediation_advice,
         "decision_source": decision_source,
         "fallback_used": fallback_used,
+        "request_details": build_review_request_details(client_ip, query_string, headers_dict, body_text),
     }
 
     if firewall_enabled and decision == "BLOCK":
