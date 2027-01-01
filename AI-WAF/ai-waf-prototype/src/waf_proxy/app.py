@@ -476,10 +476,11 @@ async def waf_intercept(request: Request, full_path: str):
     # Authentication failures must reach the backend so the WAF can count
     # real 401 responses. Explicit attack signatures are still evaluated first
     # and continue to BLOCK before this bypass can apply.
-    login_authentication = is_login_request and rule_evidence.decision == "ALLOW"
+    login_authentication = is_login_request and rule_evidence.decision != "BLOCK"
     inspection_bypass = (
-        static_asset or benign_navigation or socketio_transport or login_authentication
-    ) and rule_evidence.decision == "ALLOW"
+        (static_asset or benign_navigation or socketio_transport)
+        and rule_evidence.decision == "ALLOW"
+    ) or login_authentication
     if not firewall_enabled:
         decision, attack_probability, matched_rule = "ALLOW", 0.0, None
         decision_source, fallback_used, attack_category = "FIREWALL_DISABLED", False, "UNINSPECTED"
