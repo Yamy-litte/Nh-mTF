@@ -75,8 +75,18 @@ def is_static_asset_request(method: str, path: str, query_string: str, body: byt
     )
     return (
         method in ("GET", "HEAD")
-        and path.startswith("/assets/")
+        and (path.startswith("/assets/") or "/" in path)
+        and not path.endswith("/")
         and path.lower().endswith(static_extensions)
+        and not query_string
+        and not body
+    )
+
+
+def is_benign_navigation_request(method: str, path: str, query_string: str, body: bytes) -> bool:
+    return (
+        method in ("GET", "HEAD")
+        and path.lower() in ("", "/", "/index.html")
         and not query_string
         and not body
     )
@@ -296,8 +306,9 @@ def decision_headers(
     decision_source: str,
     fallback_used: bool,
     total_latency_ms: float,
+    attack_category: str | None,
 ) -> Dict[str, str]:
-    return {
+    headers = {
         "X-WAF-Request-ID": request_id,
         "X-WAF-Decision": decision,
         "X-WAF-Score": str(attack_probability),
@@ -305,6 +316,9 @@ def decision_headers(
         "X-WAF-Fallback": str(fallback_used).lower(),
         "X-WAF-Latency-Ms": str(total_latency_ms),
     }
+    if attack_category and attack_category not in ("BENIGN", "UNINSPECTED"):
+        headers["X-WAF-Category"] = attack_category
+    return headers
 
 
 async def inspect_with_ml_or_fallback(
@@ -375,6 +389,7 @@ async def waf_intercept(request: Request, full_path: str):
     body_text = body_bytes.decode("utf-8", errors="replace")
     headers_dict = dict(request.headers)
     static_asset = is_static_asset_request(method, path, query_string, body_bytes)
+    benign_navigation = is_benign_navigation_request(method, path, query_string, body_bytes)
     client_ip = request.client.host if request.client else "127.0.0.1"
     is_login_request = method == "POST" and path.rstrip("/").lower() == "/rest/user/login"
     prior_login_failures = (
@@ -388,6 +403,9 @@ async def waf_intercept(request: Request, full_path: str):
     raw_payload = build_raw_payload(method, path, query_string, body_text, headers_dict)
     canonical_payload = canonicalize_text(raw_payload, max_depth=MAX_DEPTH)
     rule_evidence = evaluate_rules(canonical_payload)
+    inspection_bypass = (
+        static_asset or benign_navigation
+    ) and rule_evidence.decision == "ALLOW"
     if not firewall_enabled:
         decision, attack_probability, matched_rule = "ALLOW", 0.0, None
         decision_source, fallback_used, attack_category = "FIREWALL_DISABLED", False, "UNINSPECTED"
@@ -398,9 +416,10 @@ async def waf_intercept(request: Request, full_path: str):
             f"{prior_login_failures} failed login attempts from this IP "
             f"within {BRUTE_FORCE_WINDOW_SECONDS} seconds"
         )
-    elif static_asset:
+    elif inspection_bypass:
         decision, attack_probability, matched_rule = "ALLOW", 0.0, None
-        decision_source, fallback_used, attack_category = "STATIC_ASSET", False, "BENIGN"
+        decision_source = "BENIGN_NAVIGATION" if benign_navigation else "STATIC_ASSET"
+        fallback_used, attack_category = False, "BENIGN"
     else:
         (
             decision,
@@ -419,13 +438,22 @@ async def waf_intercept(request: Request, full_path: str):
             WAF_CONFIG,
         )
 
-    if firewall_enabled and not static_asset and not brute_force_block:
+    if firewall_enabled and not inspection_bypass and not brute_force_block:
         if rule_evidence.decision == "BLOCK":
             decision = "BLOCK"
             attack_probability = max(attack_probability, rule_evidence.simulated_score)
             matched_rule = rule_evidence.matched_rule
             decision_source = "RULE_SIGNATURE"
             attack_category = rule_evidence.category
+        elif rule_evidence.decision == "LOG":
+            attack_probability = max(attack_probability, rule_evidence.simulated_score)
+            matched_rule = rule_evidence.matched_rule
+            attack_category = rule_evidence.category
+            if attack_probability < TAU_HIGH:
+                decision = "LOG"
+                decision_source = "RULE_REVIEW"
+            else:
+                decision = "BLOCK"
         else:
             decision = (
                 "ALLOW"
@@ -434,20 +462,22 @@ async def waf_intercept(request: Request, full_path: str):
                 if attack_probability < TAU_HIGH
                 else "BLOCK"
             )
-    elif static_asset:
+    elif inspection_bypass:
         decision = "ALLOW"
 
-    if firewall_enabled and not static_asset and not brute_force_block:
+    if firewall_enabled and not inspection_bypass and not brute_force_block:
         matched_rule = matched_rule or rule_evidence.matched_rule
         if rule_evidence.category != "BENIGN":
             attack_category = rule_evidence.category
         elif attack_probability >= TAU_LOW and not attack_category:
             attack_category = "UNCLASSIFIED"
-    elif static_asset:
+    elif inspection_bypass:
         matched_rule = None
     if not firewall_enabled:
         detection_evidence = "Inspection bypassed because firewall is disabled"
-    elif static_asset:
+    elif inspection_bypass and benign_navigation:
+        detection_evidence = "Benign page navigation; skipped AI classification"
+    elif inspection_bypass and static_asset:
         detection_evidence = "Static asset request; skipped AI classification"
     elif forced_detection_evidence:
         detection_evidence = forced_detection_evidence
@@ -501,6 +531,7 @@ async def waf_intercept(request: Request, full_path: str):
                 decision_source,
                 fallback_used,
                 total_latency_ms,
+                attack_category,
             ),
         )
 
@@ -548,7 +579,7 @@ async def waf_intercept(request: Request, full_path: str):
                 },
                 headers=decision_headers(
                     request_id, "BLOCK", attack_probability, decision_source,
-                    fallback_used, total_latency_ms,
+                    fallback_used, total_latency_ms, attack_category,
                 ),
             )
         audit_entry["review_decision"] = "ALLOW"
@@ -590,6 +621,7 @@ async def waf_intercept(request: Request, full_path: str):
             decision_source,
             fallback_used,
             total_latency_ms,
+            attack_category,
         )
     )
     return upstream_response

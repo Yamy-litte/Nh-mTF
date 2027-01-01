@@ -90,6 +90,36 @@ class WafReviewFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(alert["decision"], "ALLOW")
         self.assertEqual(alert["review_decision"], "ALLOW")
 
+    async def test_suspicious_rule_is_sent_for_user_review_even_with_low_model_score(self):
+        self.inspect_mock.return_value = ("ALLOW", 0.10, None, "ML_MODEL", False, None)
+        request_task = asyncio.create_task(
+            self.client.get("/rest/products/search?q=select%20name%20from%20products")
+        )
+        for _ in range(20):
+            if waf.pending_requests:
+                break
+            await asyncio.sleep(0.005)
+
+        self.assertEqual(len(waf.pending_requests), 1)
+        request_id, entry = next(iter(waf.pending_requests.items()))
+        self.assertEqual(entry["decision_source"], "RULE_REVIEW")
+        self.assertEqual(entry["attack_category"], "SUSPICIOUS")
+        self.assertIn("select name from", entry["detection_evidence"])
+        self.forward_mock.assert_not_awaited()
+
+        decision_response = await self.client.post(
+            f"/__waf/admin/requests/{request_id}/decision",
+            json={"decision": "ALLOW"},
+        )
+        response = await request_task
+
+        self.assertEqual(decision_response.status_code, 200)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["x-waf-decision"], "ALLOW")
+        self.assertEqual(response.headers["x-waf-source"], "RULE_REVIEW")
+        self.assertEqual(response.headers["x-waf-category"], "SUSPICIOUS")
+        self.forward_mock.assert_awaited_once()
+
     async def test_backend_is_asked_for_uncompressed_response(self):
         request = waf.Request(
             {
@@ -164,6 +194,51 @@ class WafReviewFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.headers["x-waf-source"], "STATIC_ASSET")
         self.inspect_mock.assert_not_awaited()
         self.assertEqual(len(waf.pending_requests), 0)
+
+    async def test_juice_shop_home_page_is_forwarded_without_ml_false_positive(self):
+        response = await self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["x-waf-source"], "BENIGN_NAVIGATION")
+        self.inspect_mock.assert_not_awaited()
+        self.forward_mock.assert_awaited_once()
+        self.assertEqual(len(waf.pending_requests), 0)
+
+    async def test_index_page_is_forwarded_without_ml_false_positive(self):
+        response = await self.client.get("/index.html")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["x-waf-source"], "BENIGN_NAVIGATION")
+        self.inspect_mock.assert_not_awaited()
+        self.forward_mock.assert_awaited_once()
+
+    async def test_frontend_bundle_asset_is_forwarded_without_ml_review(self):
+        response = await self.client.get("/main.js")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["x-waf-source"], "STATIC_ASSET")
+        self.inspect_mock.assert_not_awaited()
+        self.forward_mock.assert_awaited_once()
+
+    async def test_scanner_header_on_static_asset_is_still_inspected(self):
+        response = await self.client.get(
+            "/main.js",
+            headers={"User-Agent": "sqlmap/1.8"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["category"], "AUTOMATED_SCANNER")
+        self.inspect_mock.assert_awaited_once()
+
+    async def test_custom_header_sqli_on_navigation_is_still_inspected(self):
+        response = await self.client.get(
+            "/",
+            headers={"X-Custom-Debug": "' OR 1=1--"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["category"], "SQLI")
+        self.inspect_mock.assert_awaited_once()
 
     async def test_static_asset_path_with_attack_query_is_still_inspected(self):
         response = await self.client.get(

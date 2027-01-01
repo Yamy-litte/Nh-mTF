@@ -70,10 +70,16 @@ blocked/reviewed detections, including category, evidence, score, and decision.
 Attack signatures such as SQLi are enforced even if the model score is lower
 than the block threshold. The dashboard also recommends mitigations by
 category. Plain GET/HEAD static files under `/assets/` without a query string
-are forwarded without ML review to avoid treating image/font requests as
-attacks; adding a query string still goes through inspection. Scores below
-0.40 are forwarded. The WAF falls back to its deterministic rule engine if ML
-inference is unavailable.
+and known frontend bundles are forwarded without ML review to avoid treating
+image/font requests as attacks; adding a query string still goes through
+inspection. Scores below 0.40 are forwarded. The WAF falls back to its
+deterministic rule engine if ML inference is unavailable.
+
+Requests matching the low-confidence suspicious-content rules are sent to
+dashboard review even when the ML score is below 0.40. Attack Lab includes a
+three-request benign comparison and a non-destructive suspicious search sample;
+keep the dashboard open to allow or block the suspicious request. High-confidence
+AI detections are still blocked automatically.
 
 The explicit signature rules classify SQL injection, XSS, path traversal, and
 known automated scanner User-Agents, and show the matched indicator. Scanner
@@ -94,7 +100,8 @@ Run `.\start_demo_menu.ps1` from PowerShell. The menu provides:
 3. Open the victim through the WAF at `http://127.0.0.1:8080`.
 4. Open the firewall dashboard at `http://localhost:4200`.
 5. Open the local Attack Lab at `http://localhost:4200/attack-lab.html`, with
-   fixed SQLi, XSS, path traversal, scanner, and brute-force test scenarios.
+   normal, suspicious-review, SQLi, XSS, path traversal, scanner, and
+   brute-force test scenarios.
 6. Stop the Juice Shop container and close only terminals started by this menu.
 
 The Attack Lab only sends fixed scenarios to the local AI-WAF proxy. It does

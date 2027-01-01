@@ -14,6 +14,15 @@ const MAX_BODY_BYTES = 1024 * 1024;
 const ATTACK_SCENARIOS = {
   benign: [
     { method: 'GET', path: '/api/Products', headers: {} },
+    { method: 'GET', path: '/rest/products/search?q=coffee', headers: {} },
+    { method: 'GET', path: '/rest/user/whoami', headers: {} },
+  ],
+  suspicious_review: [
+    {
+      method: 'GET',
+      path: '/rest/products/search?q=select%20name%20from%20products',
+      headers: {},
+    },
   ],
   sqli: [
     {
@@ -151,7 +160,7 @@ async function runAttackScenario(request, response) {
         score: scoreHeader === null ? null : Number(scoreHeader),
         source: upstream.headers.get('x-waf-source') ?? null,
         requestId: upstream.headers.get('x-waf-request-id') ?? body.request_id ?? null,
-        category: body.category ?? null,
+        category: body.category ?? upstream.headers.get('x-waf-category') ?? null,
         evidence: body.detection_evidence ?? null,
         recommendation: body.remediation_advice ?? null,
       });

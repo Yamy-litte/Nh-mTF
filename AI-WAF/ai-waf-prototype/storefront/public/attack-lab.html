@@ -61,8 +61,13 @@
       <section class="scenario-grid" aria-label="Kịch bản kiểm thử">
         <article class="scenario">
           <h2>Request bình thường</h2>
-          <p>Tải danh sách sản phẩm để đối chiếu luồng hợp lệ.</p>
-          <button type="button" data-scenario="benign">Gửi request bình thường</button>
+          <p>Gửi lần lượt danh sách sản phẩm, tìm kiếm “coffee” và kiểm tra phiên đăng nhập.</p>
+          <button type="button" data-scenario="benign">Gửi 3 request bình thường</button>
+        </article>
+        <article class="scenario">
+          <h2>Request nghi vấn · chờ quyết định</h2>
+          <p>Gửi truy vấn có dạng câu SQL đọc dữ liệu. Nếu AI chưa đủ tin cậy để chặn tự động, request sẽ chờ bạn cho phép hoặc chặn trên dashboard.</p>
+          <button type="button" data-scenario="suspicious_review">Gửi request nghi vấn</button>
         </article>
         <article class="scenario">
           <h2>SQL Injection</h2>
@@ -126,6 +131,7 @@
 
       function attackLabel(category) {
         const labels = {
+          SUSPICIOUS: 'Request nghi vấn',
           SQLI: 'SQL Injection',
           XSS: 'Cross-Site Scripting (XSS)',
           PATH_TRAVERSAL: 'Path Traversal',
@@ -143,6 +149,7 @@
           card.className = `result ${decision.toLowerCase()}`;
           addText(card, 'strong', `Lần ${index + 1}: HTTP ${result.status} · ${decision}`);
           if (result.category) addText(card, 'p', `Loại: ${attackLabel(result.category)}`);
+          if (result.source) addText(card, 'p', `Nguồn quyết định: ${result.source}`);
           if (result.evidence) addText(card, 'p', `Dấu hiệu: ${result.evidence}`);
           if (result.recommendation) addText(card, 'p', `Khuyến nghị: ${result.recommendation}`);
           if (result.score !== null) addText(card, 'p', `Điểm nguy cơ: ${(result.score * 100).toFixed(1)}%`);

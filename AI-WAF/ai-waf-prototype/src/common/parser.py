@@ -3,7 +3,21 @@ import re
 from urllib.parse import unquote
 from typing import Dict
 
-TARGET_HEADERS = ("user-agent", "cookie", "referer")
+EXCLUDED_PAYLOAD_HEADERS = {
+    "accept",
+    "accept-encoding",
+    "accept-language",
+    "connection",
+    "content-length",
+    "host",
+    "sec-ch-ua",
+    "sec-ch-ua-mobile",
+    "sec-ch-ua-platform",
+    "sec-fetch-dest",
+    "sec-fetch-mode",
+    "sec-fetch-site",
+    "sec-fetch-user",
+}
 
 
 def canonicalize_text(raw_text: str, max_depth: int = 2) -> str:
@@ -47,9 +61,9 @@ def build_raw_payload(
 
     lower_headers = {k.lower(): v for k, v in headers.items()}
     hdr_items = [
-        f"{h}: {lower_headers[h]}"
-        for h in TARGET_HEADERS
-        if h in lower_headers and lower_headers[h]
+        f"{name}: {value}"
+        for name, value in lower_headers.items()
+        if name not in EXCLUDED_PAYLOAD_HEADERS and value
     ]
     hdr_part = " | ".join(hdr_items)
 

@@ -56,6 +56,14 @@ before(async () => {
       category = 'SQLI';
       evidence = "' OR 1=1--";
       recommendation = 'Use parameterized queries.';
+    } else if (request.url.includes('select%20name%20from%20products')) {
+      status = 200;
+      decision = 'LOG';
+      category = 'SUSPICIOUS';
+      evidence = 'select name from';
+      recommendation = 'Review the request before allowing it.';
+    } else if (request.url === '/rest/products/search?q=coffee') {
+      decision = 'ALLOW';
     } else if (request.url.startsWith('/rest/products/search')) {
       status = 403;
       decision = 'BLOCK';
@@ -154,6 +162,23 @@ test('fixed scenarios report categorized attack results through the WAF', async 
   assert.ok(receivedRequests.some((request) => request.url.startsWith('/rest/products/search?q=')));
   assert.ok(receivedRequests.some((request) => request.url.startsWith('/rest/files/download?file=')));
   assert.ok(receivedRequests.some((request) => request.userAgent?.includes('sqlmap')));
+});
+
+test('benign batch sends normal requests and suspicious scenario reaches the review zone', async () => {
+  const receivedBefore = receivedRequests.length;
+  const benign = await runScenario('benign');
+  assert.equal(benign.response.status, 200);
+  assert.equal(benign.body.results.length, 3);
+  assert.ok(benign.body.results.every((result) => result.decision === 'ALLOW'));
+  assert.ok(receivedRequests.slice(receivedBefore).some((request) => request.url === '/api/Products'));
+  assert.ok(receivedRequests.slice(receivedBefore).some((request) => request.url === '/rest/user/whoami'));
+
+  const suspicious = await runScenario('suspicious_review');
+  assert.equal(suspicious.response.status, 200);
+  assert.equal(suspicious.body.results[0].decision, 'LOG');
+  assert.equal(suspicious.body.results[0].category, 'SUSPICIOUS');
+  assert.equal(suspicious.body.results[0].source, 'MOCK_TEST');
+  assert.match(suspicious.body.results[0].evidence, /select name from/);
 });
 
 test('brute-force scenario sends six login attempts and returns the final detection', async () => {
