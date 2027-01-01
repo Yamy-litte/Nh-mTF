@@ -139,7 +139,13 @@ def build_review_request_details(client_ip: str, query_string: str, headers_dict
         safe_query.append(f"{key}={value}")
 
     hidden_headers = {"authorization", "cookie", "set-cookie", "proxy-authorization"}
-    safe_headers = [{"name": key, "value": value[:2000]} for key, value in headers_dict.items() if key.lower() not in hidden_headers]
+    safe_headers = []
+    for key, value in headers_dict.items():
+        key_lower = key.lower().replace("-", "_")
+        if key_lower in hidden_headers or any(marker in key_lower for marker in sensitive_markers):
+            safe_headers.append({"name": key, "value": "[REDACTED]"})
+        else:
+            safe_headers.append({"name": key, "value": value[:2000]})
     content_type = headers_dict.get("content-type", "")
     body_preview = body_text[:16000]
     body_truncated = len(body_text) > 16000
