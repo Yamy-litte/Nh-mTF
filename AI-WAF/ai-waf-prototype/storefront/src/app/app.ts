@@ -81,6 +81,17 @@ export class App {
     return `${(value * 100).toFixed(1)}%`;
   }
 
+  formatTimestamp(value: string): string {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    return new Intl.DateTimeFormat("vi-VN", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+      fractionalSecondDigits: 3, hour12: false,
+    }).format(date) + " (UTC+7)";
+  }
+
   formatAttackCategory(category: string): string {
     const labels: Record<string, string> = {
       SQLI: 'SQL Injection',
