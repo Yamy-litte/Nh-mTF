@@ -32,7 +32,7 @@
     <article><span class="policy-icon allow-icon">✓</span><div><strong>Cho phép</strong><small>Điểm dưới {{ (status()?.tau_low ?? 0.4) * 100 }}%</small></div></article>
     <article><span class="policy-icon review-icon">!</span><div><strong>Chờ duyệt</strong><small>{{ (status()?.tau_low ?? 0.4) * 100 }}% – {{ (status()?.tau_high ?? 0.75) * 100 }}% · tối đa {{ status()?.review_timeout_seconds ?? 30 }} giây</small></div></article>
     <article><span class="policy-icon block-icon">×</span><div><strong>Tự động chặn</strong><small>Từ {{ (status()?.tau_high ?? 0.75) * 100 }}% · HTTP 403</small></div></article>
-    <article><span class="policy-icon review-icon">↻</span><div><strong>Brute Force</strong><small>{{ status()?.brute_force_attempt_limit ?? 5 }} lần đăng nhập lỗi / {{ status()?.brute_force_window_seconds ?? 60 }} giây · chặn lần tiếp theo</small></div></article>
+    <article><span class="policy-icon review-icon">↻</span><div><strong>Brute Force</strong><small>{{ status()?.brute_force_attempt_limit ?? 5 }} lần đăng nhập lỗi / {{ status()?.brute_force_window_seconds ?? 60 }} giây · tự động chặn lần tiếp theo</small></div></article>
   </section>
 
   <section class="review-section" aria-labelledby="review-heading">
@@ -122,11 +122,11 @@
               <p class="evidence"><strong>Quyết định người dùng:</strong> {{ alert.review_decision === 'ALLOW' ? 'Cho phép' : 'Chặn' }}</p>
             }
             <div class="request-meta">ID {{ alert.request_id }} <span>·</span> {{ formatTimestamp(alert.timestamp) }}</div>
-            @if (alert.request_details) {
-              <button type="button" class="details-toggle" [attr.aria-expanded]="expandedRequestId() === alert.request_id" (click)="toggleRequestDetails(alert.request_id)">
-                {{ expandedRequestId() === alert.request_id ? 'Ẩn nội dung request' : 'Xem nội dung request' }}
-              </button>
-              @if (expandedRequestId() === alert.request_id) {
+            <button type="button" class="details-toggle" [attr.aria-expanded]="expandedRequestId() === alert.request_id" (click)="toggleRequestDetails(alert.request_id)">
+              {{ expandedRequestId() === alert.request_id ? 'Ẩn nội dung request' : 'Xem nội dung request' }}
+            </button>
+            @if (expandedRequestId() === alert.request_id) {
+              @if (alert.request_details) {
                 <section class="request-details" aria-label="Chi tiết request trong lịch sử phát hiện">
                   <h3>Thông tin request</h3>
                   <div class="detail-grid">
@@ -151,6 +151,8 @@
                   <pre class="request-body">{{ alert.request_details.body }}</pre>
                   <p class="detail-note">Các trường mật khẩu, token, cookie và thông tin xác thực được ẩn trước khi hiển thị.</p>
                 </section>
+              } @else {
+                <p class="detail-empty">Bản ghi cũ chưa lưu nội dung request. Các request phát sinh sau bản cập nhật sẽ có thông tin chi tiết.</p>
               }
             }
           </article>
