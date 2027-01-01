@@ -55,7 +55,7 @@
       <p class="eyebrow">Môi trường kiểm thử cục bộ</p>
       <h1>Mô phỏng tấn công</h1>
       <p class="intro">Chọn một kịch bản để gửi request mẫu qua AI-WAF tới OWASP Juice Shop. Trang này chỉ dùng các payload dựng sẵn và luôn gửi tới WAF local; không nhận URL đích tùy ý.</p>
-      <div class="warning"><strong>Chỉ dùng trong lab của bạn.</strong> Bật firewall trên dashboard trước khi thử. Cảnh báo vùng nghi vấn sẽ chờ bạn quyết định tối đa 30 giây; hãy để dashboard mở ở tab khác.</div>
+      <div class="warning"><strong>Chỉ dùng trong lab của bạn.</strong> Bật firewall trên dashboard trước khi thử. Request có chữ ký tấn công rõ ràng sẽ bị chặn ngay. Brute Force được đếm theo phản hồi đăng nhập thất bại từ backend; hãy để Dashboard mở ở tab khác để xem cảnh báo.</div>
       <p id="firewallStatus" class="hint" aria-live="polite">Đang kiểm tra trạng thái firewall…</p>
 
       <section class="scenario-grid" aria-label="Kịch bản kiểm thử">
@@ -91,7 +91,7 @@
         </article>
         <article class="scenario">
           <h2>Brute Force</h2>
-          <p>Gửi sáu lần đăng nhập sai liên tiếp; ngưỡng demo là 5 lần trong 60 giây.</p>
+          <p>Gửi sáu lần đăng nhập sai liên tiếp. Năm phản hồi HTTP 401 đầu tiên được ghi nhận; request thứ sáu sẽ bị AI-WAF tự động chặn trong cửa sổ 60 giây.</p>
           <button type="button" data-scenario="brute_force">Thử Brute Force</button>
         </article>
       </section>
