@@ -50,6 +50,33 @@ pending_requests: Dict[str, Dict[str, Any]] = {}
 pending_events: Dict[str, asyncio.Event] = {}
 recent_alerts = deque(maxlen=50)
 
+REMEDIATION_ADVICE = {
+    "SQLI": "SQL Injection: dùng prepared statement/parameterized query; không ghép dữ liệu người dùng trực tiếp vào câu SQL.",
+    "XSS": "XSS: encode dữ liệu theo ngữ cảnh HTML/JavaScript, làm sạch HTML được phép và bật Content-Security-Policy phù hợp.",
+    "PATH_TRAVERSAL": "Path Traversal: chuẩn hóa đường dẫn, giới hạn trong thư mục cho phép và từ chối đường dẫn thoát khỏi thư mục gốc.",
+    "BRUTE_FORCE": "Công cụ dò quét tự động: giới hạn tần suất endpoint nhạy cảm, bật MFA và cảnh báo khi có nhiều lần đăng nhập thất bại.",
+    "SUSPICIOUS": "Dữ liệu đáng ngờ: kiểm tra request và xác thực đầu vào theo allowlist trước khi xử lý.",
+    "UNCLASSIFIED": "Bất thường chưa phân loại: kiểm tra endpoint và dấu hiệu; không kết luận loại tấn công chỉ dựa trên điểm AI.",
+}
+
+
+def remediation_for(category: str) -> str:
+    return REMEDIATION_ADVICE.get(category, REMEDIATION_ADVICE["UNCLASSIFIED"])
+
+
+def is_static_asset_request(method: str, path: str, query_string: str, body: bytes) -> bool:
+    static_extensions = (
+        ".avif", ".css", ".gif", ".ico", ".jpeg", ".jpg", ".js",
+        ".png", ".svg", ".webp", ".woff", ".woff2",
+    )
+    return (
+        method in ("GET", "HEAD")
+        and path.startswith("/assets/")
+        and path.lower().endswith(static_extensions)
+        and not query_string
+        and not body
+    )
+
 
 def load_alert_settings() -> Dict[str, str]:
     settings = dict(os.environ)
@@ -84,6 +111,7 @@ def send_email_alert_sync(entry: Dict[str, Any]) -> None:
         f"Quyết định: {entry['decision']}\n"
         f"Loại phát hiện: {entry['attack_category']}\n"
         f"Dấu hiệu: {entry['detection_evidence']}\n"
+        f"Khuyến nghị: {entry.get('remediation_advice', '')}\n"
         f"Request ID: {entry['request_id']}\n"
         f"Thời điểm UTC: {entry['timestamp']}\n"
         f"Endpoint: {entry['method']} {entry['path']}\n"
@@ -321,6 +349,7 @@ async def waf_intercept(request: Request, full_path: str):
         return JSONResponse(status_code=413, content={"detail": "Request body exceeds the demo limit."})
     body_text = body_bytes.decode("utf-8", errors="replace")
     headers_dict = dict(request.headers)
+    static_asset = is_static_asset_request(method, path, query_string, body_bytes)
 
     raw_payload = build_raw_payload(method, path, query_string, body_text, headers_dict)
     canonical_payload = canonicalize_text(raw_payload, max_depth=MAX_DEPTH)
@@ -328,6 +357,9 @@ async def waf_intercept(request: Request, full_path: str):
     if not firewall_enabled:
         decision, attack_probability, matched_rule = "ALLOW", 0.0, None
         decision_source, fallback_used, attack_category = "FIREWALL_DISABLED", False, "UNINSPECTED"
+    elif static_asset:
+        decision, attack_probability, matched_rule = "ALLOW", 0.0, None
+        decision_source, fallback_used, attack_category = "STATIC_ASSET", False, "BENIGN"
     else:
         (
             decision,
@@ -346,24 +378,46 @@ async def waf_intercept(request: Request, full_path: str):
             WAF_CONFIG,
         )
 
-    if firewall_enabled:
-        decision = (
-            "ALLOW"
-            if attack_probability < TAU_LOW
-            else "LOG"
-            if attack_probability < TAU_HIGH
-            else "BLOCK"
-        )
-    matched_rule = matched_rule or rule_evidence.matched_rule
-    if attack_probability >= TAU_LOW and rule_evidence.category != "BENIGN":
-        attack_category = rule_evidence.category
-    elif attack_probability >= TAU_LOW and not attack_category:
-        attack_category = "UNCLASSIFIED"
-    detection_evidence = matched_rule or (
-        f"AI attack probability {attack_probability:.0%}; no explicit signature matched"
-    )
+    if firewall_enabled and not static_asset:
+        if rule_evidence.decision == "BLOCK":
+            decision = "BLOCK"
+            attack_probability = max(attack_probability, rule_evidence.simulated_score)
+            matched_rule = rule_evidence.matched_rule
+            decision_source = "RULE_SIGNATURE"
+            attack_category = rule_evidence.category
+        else:
+            decision = (
+                "ALLOW"
+                if attack_probability < TAU_LOW
+                else "LOG"
+                if attack_probability < TAU_HIGH
+                else "BLOCK"
+            )
+    elif static_asset:
+        decision = "ALLOW"
+
+    if firewall_enabled and not static_asset:
+        matched_rule = matched_rule or rule_evidence.matched_rule
+        if rule_evidence.category != "BENIGN":
+            attack_category = rule_evidence.category
+        elif attack_probability >= TAU_LOW and not attack_category:
+            attack_category = "UNCLASSIFIED"
+    elif static_asset:
+        matched_rule = None
     if not firewall_enabled:
         detection_evidence = "Inspection bypassed because firewall is disabled"
+    elif static_asset:
+        detection_evidence = "Static asset request; skipped AI classification"
+    elif matched_rule and rule_evidence.matched_indicator:
+        detection_evidence = f"{matched_rule}: {rule_evidence.matched_indicator}"
+    else:
+        detection_evidence = (
+            f"AI attack probability {attack_probability:.0%}; no explicit signature matched"
+        )
+    if attack_category not in ("BENIGN", "UNINSPECTED", None):
+        remediation_advice = remediation_for(attack_category)
+    else:
+        remediation_advice = ""
 
     audit_entry = {
         "request_id": request_id,
@@ -374,6 +428,7 @@ async def waf_intercept(request: Request, full_path: str):
         "matched_rule": matched_rule,
         "attack_category": attack_category,
         "detection_evidence": detection_evidence,
+        "remediation_advice": remediation_advice,
         "decision_source": decision_source,
         "fallback_used": fallback_used,
     }
@@ -393,6 +448,7 @@ async def waf_intercept(request: Request, full_path: str):
                 "matched_rule": matched_rule,
                 "category": attack_category,
                 "detection_evidence": detection_evidence,
+                "remediation_advice": remediation_advice,
                 "message": "Request rejected by AI-WAF.",
             },
             headers=decision_headers(
@@ -444,6 +500,7 @@ async def waf_intercept(request: Request, full_path: str):
                     "decision": "BLOCK",
                     "category": attack_category,
                     "detection_evidence": detection_evidence,
+                    "remediation_advice": remediation_advice,
                     "message": "Request blocked by dashboard decision or review timeout.",
                 },
                 headers=decision_headers(

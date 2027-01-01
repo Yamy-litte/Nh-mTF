@@ -18,6 +18,7 @@ export interface WafRequest {
   attack_probability: number;
   attack_category: string;
   detection_evidence: string;
+  remediation_advice: string;
   expires_at: number;
 }
 
@@ -29,6 +30,7 @@ export interface WafAlert {
   attack_probability: number;
   attack_category: string;
   detection_evidence: string;
+  remediation_advice: string;
   decision: string;
   review_decision?: string;
 }

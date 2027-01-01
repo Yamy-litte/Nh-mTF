@@ -44,11 +44,14 @@
         @for (item of pendingRequests(); track item.request_id) {
           <article class="request-card">
             <div class="request-top">
-              <div class="attack-name"><span class="review-badge">CẦN DUYỆT</span><strong>{{ item.attack_category }}</strong></div>
+              <div class="attack-name"><span class="review-badge">CẦN DUYỆT</span><strong>{{ formatAttackCategory(item.attack_category) }}</strong></div>
               <span class="risk-value">{{ formatProbability(item.attack_probability) }} nguy cơ</span>
             </div>
             <div class="request-route"><code>{{ item.method }}</code> <code>{{ item.path }}</code></div>
             <p class="evidence"><strong>Dấu hiệu:</strong> {{ item.detection_evidence }}</p>
+            @if (item.remediation_advice) {
+              <p class="evidence remediation"><strong>Khuyến nghị:</strong> {{ item.remediation_advice }}</p>
+            }
             <div class="request-meta">ID {{ item.request_id }} <span>·</span> {{ item.timestamp }}</div>
             <div class="decision-actions">
               <button type="button" class="decision-button allow-button" [disabled]="busyRequests().has(item.request_id)" (click)="decide(item.request_id, 'ALLOW')">Cho phép request</button>
@@ -76,12 +79,15 @@
                 <span class="review-badge" [class.block-badge]="alert.decision === 'BLOCK'">
                   {{ alert.decision === 'BLOCK' ? 'ĐÃ CHẶN' : 'ĐÃ DUYỆT' }}
                 </span>
-                <strong>{{ alert.attack_category }}</strong>
+                <strong>{{ formatAttackCategory(alert.attack_category) }}</strong>
               </div>
               <span class="risk-value">{{ formatProbability(alert.attack_probability) }} nguy cơ</span>
             </div>
             <div class="request-route"><code>{{ alert.method }}</code> <code>{{ alert.path }}</code></div>
             <p class="evidence"><strong>Dấu hiệu:</strong> {{ alert.detection_evidence }}</p>
+            @if (alert.remediation_advice) {
+              <p class="evidence remediation"><strong>Khuyến nghị:</strong> {{ alert.remediation_advice }}</p>
+            }
             @if (alert.review_decision) {
               <p class="evidence"><strong>Quyết định người dùng:</strong> {{ alert.review_decision === 'ALLOW' ? 'Cho phép' : 'Chặn' }}</p>
             }

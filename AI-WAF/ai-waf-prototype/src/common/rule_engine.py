@@ -9,6 +9,7 @@ class RuleMatchResult:
     simulated_score: float        # Điểm rủi ro ước lượng từ rule (dùng cho v1 & fallback v2)
     matched_rule: Optional[str]
     category: str                 # "BENIGN" | "SUSPICIOUS" | "SQLI" | "XSS" | "PATH_TRAVERSAL" | "BRUTE_FORCE"
+    matched_indicator: Optional[str] = None
 
 
 BLOCK_RULES: Tuple[Tuple[str, str, re.Pattern], ...] = (
@@ -16,7 +17,7 @@ BLOCK_RULES: Tuple[Tuple[str, str, re.Pattern], ...] = (
         "RULE-SQLI-001",
         "SQLI",
         re.compile(
-            r"(\bunion\b\s+(all\s+)?\bselect\b|\bor\b\s+['\"]?\d+['\"]?\s*=\s*['\"]?\d+|'\s*or\s*'1'\s*=\s*'1|--\s*$|;\s*drop\s+table|\bsleep\s*\(\s*\d+\s*\))",
+            r"('\s*or\s*1\s*=\s*1\s*--?|\bunion\b\s+(all\s+)?\bselect\b|\bor\b\s+['\"]?\d+['\"]?\s*=\s*['\"]?\d+(?:\s*--)?|'\s*or\s*'1'\s*=\s*'1|--\s*$|;\s*drop\s+table|\bsleep\s*\(\s*\d+\s*\))",
             re.IGNORECASE,
         ),
     ),
@@ -84,21 +85,25 @@ def evaluate_rules(canonical_payload: str) -> RuleMatchResult:
       - ALLOW: simulated_score < 0.40 (mặc định 0.05)
     """
     for rule_id, category, pattern in BLOCK_RULES:
-        if pattern.search(canonical_payload):
+        match = pattern.search(canonical_payload)
+        if match:
             return RuleMatchResult(
                 decision="BLOCK",
                 simulated_score=0.95,
                 matched_rule=rule_id,
                 category=category,
+                matched_indicator=match.group(0)[:120],
             )
 
     for rule_id, category, pattern in LOG_RULES:
-        if pattern.search(canonical_payload):
+        match = pattern.search(canonical_payload)
+        if match:
             return RuleMatchResult(
                 decision="LOG",
                 simulated_score=0.55,
                 matched_rule=rule_id,
                 category=category,
+                matched_indicator=match.group(0)[:120],
             )
 
     return RuleMatchResult(

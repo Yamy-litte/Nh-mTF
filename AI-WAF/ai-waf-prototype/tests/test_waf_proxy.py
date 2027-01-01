@@ -133,6 +133,38 @@ class WafReviewFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(alert["attack_probability"], 0.91)
         self.assertEqual(alert["request_id"], response.headers["x-waf-request-id"])
 
+    async def test_explicit_login_sqli_signature_overrides_borderline_ml_score(self):
+        response = await self.client.post(
+            "/rest/user/login",
+            json={"email": "' OR 1=1--", "password": "x"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["category"], "SQLI")
+        self.assertIn("' or 1=1--", response.json()["detection_evidence"])
+        self.assertIn("prepared statement", response.json()["remediation_advice"])
+        self.inspect_mock.assert_awaited_once()
+        self.forward_mock.assert_not_awaited()
+
+    async def test_static_product_assets_do_not_enter_ml_review_queue(self):
+        response = await self.client.get(
+            "/assets/public/images/products/sample.avif"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["x-waf-source"], "STATIC_ASSET")
+        self.inspect_mock.assert_not_awaited()
+        self.assertEqual(len(waf.pending_requests), 0)
+
+    async def test_static_asset_path_with_attack_query_is_still_inspected(self):
+        response = await self.client.get(
+            "/assets/public/images/products/sample.avif?q=1%27%20OR%201%3D1--"
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["category"], "SQLI")
+        self.inspect_mock.assert_awaited_once()
+
     async def test_firewall_off_bypasses_inspection_and_forwards(self):
         await self.client.put("/__waf/admin/status", json={"enabled": False})
         response = await self.client.get("/search?q=uninspected")

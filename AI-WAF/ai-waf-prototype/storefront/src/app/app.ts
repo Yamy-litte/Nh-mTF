@@ -81,6 +81,18 @@ export class App {
     return `${(value * 100).toFixed(1)}%`;
   }
 
+  formatAttackCategory(category: string): string {
+    const labels: Record<string, string> = {
+      SQLI: 'SQL Injection',
+      XSS: 'Cross-Site Scripting (XSS)',
+      PATH_TRAVERSAL: 'Path Traversal',
+      BRUTE_FORCE: 'Công cụ dò quét tự động',
+      SUSPICIOUS: 'Đáng ngờ',
+      UNCLASSIFIED: 'Chưa phân loại',
+    };
+    return labels[category] ?? category;
+  }
+
   private showError(error: unknown): void {
     const response = error instanceof HttpErrorResponse ? error.error : null;
     this.errorMessage.set(

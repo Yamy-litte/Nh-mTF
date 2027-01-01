@@ -67,8 +67,13 @@ are automatically blocked with HTTP 403. Scores from 0.40 to below 0.75 wait
 for a dashboard decision; if no decision arrives within 30 seconds, the WAF
 blocks the request. The dashboard shows pending requests and the latest 50
 blocked/reviewed detections, including category, evidence, score, and decision.
-Scores below 0.40 are forwarded. The WAF falls back to its deterministic rule
-engine if ML inference is unavailable.
+Attack signatures such as SQLi are enforced even if the model score is lower
+than the block threshold. The dashboard also recommends mitigations by
+category. Plain GET/HEAD static files under `/assets/` without a query string
+are forwarded without ML review to avoid treating image/font requests as
+attacks; adding a query string still goes through inspection. Scores below
+0.40 are forwarded. The WAF falls back to its deterministic rule engine if ML
+inference is unavailable.
 
 ## Demo control menu
 
