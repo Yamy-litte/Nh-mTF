@@ -481,10 +481,11 @@ async def waf_intercept(request: Request, full_path: str):
         decision_source, fallback_used, attack_category = "FIREWALL_DISABLED", False, "UNINSPECTED"
     elif brute_force_block:
         decision, attack_probability, matched_rule = "BLOCK", 0.99, "RULE-BF-002"
-        decision_source, fallback_used, attack_category = "RULE_SIGNATURE", False, "BRUTE_FORCE"
+        decision_source, fallback_used, attack_category = "BRUTE_FORCE_RATE_LIMIT", False, "BRUTE_FORCE"
         forced_detection_evidence = (
-            f"{prior_login_failures} failed login attempts from this IP "
-            f"within {BRUTE_FORCE_WINDOW_SECONDS} seconds"
+            f"Brute Force: đã ghi nhận {prior_login_failures} lần đăng nhập thất bại "
+            f"trong {BRUTE_FORCE_WINDOW_SECONDS} giây (ngưỡng {BRUTE_FORCE_ATTEMPT_LIMIT}); "
+            "AI-WAF tự động chặn request đăng nhập tiếp theo."
         )
     elif inspection_bypass:
         decision, attack_probability, matched_rule = "ALLOW", 0.0, None
