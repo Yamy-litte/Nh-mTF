@@ -590,14 +590,13 @@ async def waf_intercept(request: Request, full_path: str):
         "remediation_advice": remediation_advice,
         "decision_source": decision_source,
         "fallback_used": fallback_used,
-        "request_details": build_review_request_details(client_ip, query_string, headers_dict, body_text),
     }
 
     if firewall_enabled and decision == "BLOCK":
         total_latency_ms = round((time.perf_counter_ns() - start_ns) / 1_000_000, 2)
         audit_entry.update(decision="BLOCK", http_status_returned=403, total_waf_latency_ms=total_latency_ms)
         write_audit_log(audit_entry)
-        recent_alerts.appendleft(dict(audit_entry))
+        recent_alerts.appendleft({**audit_entry, "request_details": build_review_request_details(client_ip, query_string, headers_dict, body_text)})
         asyncio.create_task(send_email_alert({**audit_entry, "detection_evidence": detection_evidence}))
         return JSONResponse(
             status_code=403,
@@ -651,7 +650,7 @@ async def waf_intercept(request: Request, full_path: str):
                 review_decision=entry.get("review_decision", "TIMEOUT"),
             )
             write_audit_log(audit_entry)
-            recent_alerts.appendleft(dict(audit_entry))
+            recent_alerts.appendleft({**audit_entry, "request_details": build_review_request_details(client_ip, query_string, headers_dict, body_text)})
             if entry.get("review_decision") is None:
                 asyncio.create_task(send_email_alert({**audit_entry, "decision": "BLOCK_TIMEOUT"}))
             return JSONResponse(
@@ -702,7 +701,7 @@ async def waf_intercept(request: Request, full_path: str):
         audit_entry.get("review_decision") == "ALLOW"
         or decision_source in ("ML_OBSERVATION_ONLY", "RULE_OBSERVATION")
     ):
-        recent_alerts.appendleft(dict(audit_entry))
+        recent_alerts.appendleft({**audit_entry, "request_details": build_review_request_details(client_ip, query_string, headers_dict, body_text)})
 
     upstream_response.headers.update(
         decision_headers(
