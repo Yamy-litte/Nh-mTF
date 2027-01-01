@@ -78,7 +78,12 @@ inference is unavailable.
 The explicit signature rules classify SQL injection, XSS, path traversal, and
 known automated scanner User-Agents, and show the matched indicator. Scanner
 User-Agent detection is not the same as measuring repeated failed logins;
-rate-based brute-force detection is not yet implemented.
+the proxy counts failed responses from the Juice Shop login endpoint and blocks
+the next login attempt after 5 HTTP 401 responses from one IP within 60 seconds.
+A successful login clears that IP's failure counter.
+To demonstrate this behavior, submit five incorrect logins to the local Juice
+Shop through port 8080; the sixth attempt should return HTTP 403 and appear in
+the dashboard as Brute Force.
 
 ## Demo control menu
 

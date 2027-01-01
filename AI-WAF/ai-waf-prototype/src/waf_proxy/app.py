@@ -38,6 +38,8 @@ ML_TIMEOUT: float = WAF_CONFIG.get("ml_timeout_ms", 500) / 1000.0
 TAU_LOW: float = WAF_CONFIG.get("tau_low", 0.40)
 TAU_HIGH: float = WAF_CONFIG.get("tau_high", 0.75)
 REVIEW_TIMEOUT: int = WAF_CONFIG.get("review_timeout_seconds", 30)
+BRUTE_FORCE_ATTEMPT_LIMIT: int = WAF_CONFIG.get("brute_force_attempt_limit", 5)
+BRUTE_FORCE_WINDOW_SECONDS: int = WAF_CONFIG.get("brute_force_window_seconds", 60)
 ALERTS_PATH = PROJECT_ROOT / "configs" / "alerts.env"
 
 LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -49,12 +51,14 @@ firewall_enabled = True
 pending_requests: Dict[str, Dict[str, Any]] = {}
 pending_events: Dict[str, asyncio.Event] = {}
 recent_alerts = deque(maxlen=50)
+failed_login_attempts: Dict[str, deque] = {}
 
 REMEDIATION_ADVICE = {
     "SQLI": "SQL Injection: dùng prepared statement/parameterized query; không ghép dữ liệu người dùng trực tiếp vào câu SQL.",
     "XSS": "XSS: encode dữ liệu theo ngữ cảnh HTML/JavaScript, làm sạch HTML được phép và bật Content-Security-Policy phù hợp.",
     "PATH_TRAVERSAL": "Path Traversal: chuẩn hóa đường dẫn, giới hạn trong thư mục cho phép và từ chối đường dẫn thoát khỏi thư mục gốc.",
     "AUTOMATED_SCANNER": "User-Agent khớp công cụ dò quét đã biết: kiểm tra nguồn request, giới hạn tần suất endpoint nhạy cảm và bật MFA cho đăng nhập.",
+    "BRUTE_FORCE": "Brute Force: giới hạn tốc độ đăng nhập, bật MFA, dùng trì hoãn hoặc khóa tạm thời có kiểm soát và cảnh báo các lần thất bại lặp lại.",
     "SUSPICIOUS": "Dữ liệu đáng ngờ: kiểm tra request và xác thực đầu vào theo allowlist trước khi xử lý.",
     "UNCLASSIFIED": "Bất thường chưa phân loại: kiểm tra endpoint và dấu hiệu; không kết luận loại tấn công chỉ dựa trên điểm AI.",
 }
@@ -76,6 +80,25 @@ def is_static_asset_request(method: str, path: str, query_string: str, body: byt
         and not query_string
         and not body
     )
+
+
+def get_recent_login_failure_count(client_ip: str, now: float | None = None) -> int:
+    attempts = failed_login_attempts.get(client_ip)
+    if attempts is None:
+        return 0
+    current_time = time.monotonic() if now is None else now
+    while attempts and current_time - attempts[0] >= BRUTE_FORCE_WINDOW_SECONDS:
+        attempts.popleft()
+    if not attempts:
+        failed_login_attempts.pop(client_ip, None)
+        return 0
+    return len(attempts)
+
+
+def record_failed_login(client_ip: str, now: float | None = None) -> None:
+    current_time = time.monotonic() if now is None else now
+    get_recent_login_failure_count(client_ip, current_time)
+    failed_login_attempts.setdefault(client_ip, deque()).append(current_time)
 
 
 def load_alert_settings() -> Dict[str, str]:
@@ -164,6 +187,8 @@ async def get_firewall_status(request: Request):
         "tau_high": TAU_HIGH,
         "review_timeout_seconds": REVIEW_TIMEOUT,
         "pending_count": len(pending_requests),
+        "brute_force_attempt_limit": BRUTE_FORCE_ATTEMPT_LIMIT,
+        "brute_force_window_seconds": BRUTE_FORCE_WINDOW_SECONDS,
     }
 
 
@@ -350,6 +375,15 @@ async def waf_intercept(request: Request, full_path: str):
     body_text = body_bytes.decode("utf-8", errors="replace")
     headers_dict = dict(request.headers)
     static_asset = is_static_asset_request(method, path, query_string, body_bytes)
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    is_login_request = method == "POST" and path.rstrip("/").lower() == "/rest/user/login"
+    prior_login_failures = (
+        get_recent_login_failure_count(client_ip)
+        if firewall_enabled and is_login_request
+        else 0
+    )
+    brute_force_block = prior_login_failures >= BRUTE_FORCE_ATTEMPT_LIMIT
+    forced_detection_evidence = None
 
     raw_payload = build_raw_payload(method, path, query_string, body_text, headers_dict)
     canonical_payload = canonicalize_text(raw_payload, max_depth=MAX_DEPTH)
@@ -357,6 +391,13 @@ async def waf_intercept(request: Request, full_path: str):
     if not firewall_enabled:
         decision, attack_probability, matched_rule = "ALLOW", 0.0, None
         decision_source, fallback_used, attack_category = "FIREWALL_DISABLED", False, "UNINSPECTED"
+    elif brute_force_block:
+        decision, attack_probability, matched_rule = "BLOCK", 0.99, "RULE-BF-002"
+        decision_source, fallback_used, attack_category = "RULE_SIGNATURE", False, "BRUTE_FORCE"
+        forced_detection_evidence = (
+            f"{prior_login_failures} failed login attempts from this IP "
+            f"within {BRUTE_FORCE_WINDOW_SECONDS} seconds"
+        )
     elif static_asset:
         decision, attack_probability, matched_rule = "ALLOW", 0.0, None
         decision_source, fallback_used, attack_category = "STATIC_ASSET", False, "BENIGN"
@@ -378,7 +419,7 @@ async def waf_intercept(request: Request, full_path: str):
             WAF_CONFIG,
         )
 
-    if firewall_enabled and not static_asset:
+    if firewall_enabled and not static_asset and not brute_force_block:
         if rule_evidence.decision == "BLOCK":
             decision = "BLOCK"
             attack_probability = max(attack_probability, rule_evidence.simulated_score)
@@ -396,7 +437,7 @@ async def waf_intercept(request: Request, full_path: str):
     elif static_asset:
         decision = "ALLOW"
 
-    if firewall_enabled and not static_asset:
+    if firewall_enabled and not static_asset and not brute_force_block:
         matched_rule = matched_rule or rule_evidence.matched_rule
         if rule_evidence.category != "BENIGN":
             attack_category = rule_evidence.category
@@ -408,6 +449,8 @@ async def waf_intercept(request: Request, full_path: str):
         detection_evidence = "Inspection bypassed because firewall is disabled"
     elif static_asset:
         detection_evidence = "Static asset request; skipped AI classification"
+    elif forced_detection_evidence:
+        detection_evidence = forced_detection_evidence
     elif matched_rule and rule_evidence.matched_indicator:
         detection_evidence = f"{matched_rule}: {rule_evidence.matched_indicator}"
     else:
@@ -524,6 +567,12 @@ async def waf_intercept(request: Request, full_path: str):
         )
 
     total_latency_ms = round((time.perf_counter_ns() - start_ns) / 1_000_000, 2)
+    if firewall_enabled and is_login_request:
+        if upstream_response.status_code == 401:
+            record_failed_login(client_ip)
+        elif 200 <= upstream_response.status_code < 300:
+            failed_login_attempts.pop(client_ip, None)
+
     audit_entry.update(
         decision=decision,
         http_status_returned=upstream_response.status_code,

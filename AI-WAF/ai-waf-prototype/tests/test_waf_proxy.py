@@ -2,6 +2,7 @@ import asyncio
 import os
 import tempfile
 import unittest
+from collections import deque
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -18,6 +19,9 @@ class WafReviewFlowTests(unittest.IsolatedAsyncioTestCase):
         self.previous_timeout = waf.REVIEW_TIMEOUT
         self.previous_log_path = waf.LOG_PATH
         self.previous_alerts = list(waf.recent_alerts)
+        self.previous_login_failures = {
+            ip: list(attempts) for ip, attempts in waf.failed_login_attempts.items()
+        }
         self.original_inspect = waf.inspect_with_ml_or_fallback
         self.original_forward = waf.forward_to_backend
         self.audit_dir = tempfile.TemporaryDirectory()
@@ -27,6 +31,7 @@ class WafReviewFlowTests(unittest.IsolatedAsyncioTestCase):
         waf.pending_requests.clear()
         waf.pending_events.clear()
         waf.recent_alerts.clear()
+        waf.failed_login_attempts.clear()
         self.inspect = patch.object(
             waf,
             "inspect_with_ml_or_fallback",
@@ -53,6 +58,10 @@ class WafReviewFlowTests(unittest.IsolatedAsyncioTestCase):
         waf.LOG_PATH = self.previous_log_path
         waf.recent_alerts.clear()
         waf.recent_alerts.extend(self.previous_alerts)
+        waf.failed_login_attempts.clear()
+        waf.failed_login_attempts.update(
+            {ip: deque(attempts) for ip, attempts in self.previous_login_failures.items()}
+        )
         self.audit_dir.cleanup()
         waf.pending_requests.clear()
         waf.pending_events.clear()
@@ -198,6 +207,44 @@ class WafReviewFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("sqlmap", response.json()["detection_evidence"])
         self.assertIn("User-Agent", response.json()["remediation_advice"])
         self.forward_mock.assert_not_awaited()
+
+    async def test_five_failed_logins_block_the_next_attempt_as_brute_force(self):
+        self.inspect_mock.return_value = ("ALLOW", 0.1, None, "ML_MODEL", False, None)
+        self.forward_mock.return_value = Response(status_code=401)
+        login_body = {"email": "victim@example.com", "password": "wrong"}
+
+        for _ in range(waf.BRUTE_FORCE_ATTEMPT_LIMIT):
+            response = await self.client.post("/rest/user/login", json=login_body)
+            self.assertEqual(response.status_code, 401)
+
+        self.inspect_mock.reset_mock()
+        self.forward_mock.reset_mock()
+        response = await self.client.post("/rest/user/login", json=login_body)
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["category"], "BRUTE_FORCE")
+        self.assertIn("5 failed login attempts", response.json()["detection_evidence"])
+        self.assertIn("MFA", response.json()["remediation_advice"])
+        self.inspect_mock.assert_not_awaited()
+        self.forward_mock.assert_not_awaited()
+
+    async def test_successful_login_clears_failed_login_counter(self):
+        self.inspect_mock.return_value = ("ALLOW", 0.1, None, "ML_MODEL", False, None)
+        self.forward_mock.return_value = Response(status_code=401)
+        for _ in range(2):
+            await self.client.post(
+                "/rest/user/login",
+                json={"email": "victim@example.com", "password": "wrong"},
+            )
+
+        self.forward_mock.return_value = Response(status_code=200)
+        success = await self.client.post(
+            "/rest/user/login",
+            json={"email": "victim@example.com", "password": "correct"},
+        )
+
+        self.assertEqual(success.status_code, 200)
+        self.assertNotIn("127.0.0.1", waf.failed_login_attempts)
 
     async def test_firewall_off_bypasses_inspection_and_forwards(self):
         await self.client.put("/__waf/admin/status", json={"enabled": False})

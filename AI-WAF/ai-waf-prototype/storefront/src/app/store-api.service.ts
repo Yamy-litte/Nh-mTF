@@ -8,6 +8,8 @@ export interface WafStatus {
   tau_high: number;
   review_timeout_seconds: number;
   pending_count: number;
+  brute_force_attempt_limit: number;
+  brute_force_window_seconds: number;
 }
 
 export interface WafRequest {
