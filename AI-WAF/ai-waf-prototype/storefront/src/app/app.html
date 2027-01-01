@@ -54,6 +54,35 @@
               <p class="evidence remediation"><strong>Khuyến nghị:</strong> {{ item.remediation_advice }}</p>
             }
             <div class="request-meta">ID {{ item.request_id }} <span>·</span> {{ formatTimestamp(item.timestamp) }}</div>
+            <button type="button" class="details-toggle" [attr.aria-expanded]="expandedRequestId() === item.request_id" (click)="toggleRequestDetails(item.request_id)">
+              {{ expandedRequestId() === item.request_id ? 'Ẩn nội dung request' : 'Xem nội dung request' }}
+            </button>
+            @if (expandedRequestId() === item.request_id) {
+              <section class="request-details" aria-label="Chi tiết request">
+                <h3>Thông tin request</h3>
+                <div class="detail-grid">
+                  <div><strong>IP nguồn</strong><code>{{ item.request_details.client_ip }}</code></div>
+                  <div><strong>Content-Type</strong><code>{{ item.request_details.content_type }}</code></div>
+                  <div class="detail-wide"><strong>Query parameters</strong><pre>{{ item.request_details.query_string || '(Không có query parameters)' }}</pre></div>
+                </div>
+                <h3>Request headers</h3>
+                @if (item.request_details.headers.length) {
+                  <div class="detail-headers">
+                    @for (header of item.request_details.headers; track header.name) {
+                      <div><strong>{{ header.name }}</strong><code>{{ header.value }}</code></div>
+                    }
+                  </div>
+                } @else {
+                  <p class="detail-empty">Không có header để hiển thị.</p>
+                }
+                <h3>Request body / payload</h3>
+                @if (item.request_details.body_truncated) {
+                  <p class="detail-warning">Nội dung hiển thị đã được cắt ở 16 KB.</p>
+                }
+                <pre class="request-body">{{ item.request_details.body }}</pre>
+                <p class="detail-note">Các trường mật khẩu, token, cookie và thông tin xác thực được ẩn trước khi hiển thị.</p>
+              </section>
+            }
             <div class="decision-actions">
               <button type="button" class="decision-button allow-button" [disabled]="busyRequests().has(item.request_id)" (click)="decide(item.request_id, 'ALLOW')">Cho phép request</button>
               <button type="button" class="decision-button block-button" [disabled]="busyRequests().has(item.request_id)" (click)="decide(item.request_id, 'BLOCK')">Chặn request</button>
