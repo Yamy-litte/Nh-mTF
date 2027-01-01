@@ -457,13 +457,21 @@ async def waf_intercept(request: Request, full_path: str):
             attack_probability = max(attack_probability, rule_evidence.simulated_score)
             matched_rule = rule_evidence.matched_rule
             attack_category = rule_evidence.category
-            decision = "ALLOW"
-            decision_source = "RULE_OBSERVATION"
+            if attack_probability >= TAU_HIGH:
+                # High AI risk without a definitive signature requires human review.
+                decision = "LOG"
+                decision_source = "RULE_RISK_REVIEW"
+            else:
+                decision = "ALLOW"
+                decision_source = "RULE_OBSERVATION"
         else:
-            # An ML-only score is not an explicit attack signature. Never block
-            # ordinary traffic solely because the classifier is overconfident.
-            decision = "ALLOW"
-            decision_source = "ML_OBSERVATION_ONLY"
+            # AI-only high-risk findings require human review; lower scores are observations.
+            if attack_probability >= TAU_HIGH:
+                decision = "LOG"
+                decision_source = "ML_RISK_REVIEW"
+            else:
+                decision = "ALLOW"
+                decision_source = "ML_OBSERVATION_ONLY"
     elif inspection_bypass:
         decision = "ALLOW"
 
@@ -487,6 +495,11 @@ async def waf_intercept(request: Request, full_path: str):
         detection_evidence = forced_detection_evidence
     elif matched_rule and rule_evidence.matched_indicator:
         detection_evidence = f"{matched_rule}: {rule_evidence.matched_indicator}"
+    elif decision_source in ("ML_RISK_REVIEW", "RULE_RISK_REVIEW"):
+        detection_evidence = (
+            f"Điểm nguy cơ {attack_probability:.0%} đạt ngưỡng cần duyệt thủ công "
+            f"({TAU_HIGH:.0%}); không có chữ ký tấn công rõ ràng khớp. Request được giữ lại, chưa chuyển đến backend."
+        )
     elif decision_source == "ML_OBSERVATION_ONLY":
         detection_evidence = (
             f"AI ghi nhận điểm bất thường {attack_probability:.0%}, nhưng không có chữ ký tấn công khớp; "
