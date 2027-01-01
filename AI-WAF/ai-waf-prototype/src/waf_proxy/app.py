@@ -512,7 +512,13 @@ async def waf_intercept(request: Request, full_path: str):
     # Authentication failures must reach the backend so the WAF can count
     # real 401 responses. Explicit attack signatures are still evaluated first
     # and continue to BLOCK before this bypass can apply.
-    login_authentication = is_login_request and rule_evidence.decision != "BLOCK"
+    # Once the brute-force threshold is reached, do not classify this
+    # request as an ordinary authentication attempt or let bypass logic allow it.
+    login_authentication = (
+        is_login_request
+        and rule_evidence.decision != "BLOCK"
+        and not brute_force_block
+    )
     inspection_bypass = (
         (static_asset or benign_navigation or socketio_transport)
         and rule_evidence.decision == "ALLOW"
@@ -578,7 +584,7 @@ async def waf_intercept(request: Request, full_path: str):
             else:
                 decision = "ALLOW"
                 decision_source = "ML_OBSERVATION_ONLY"
-    elif inspection_bypass:
+    elif inspection_bypass and not brute_force_block:
         decision = "ALLOW"
 
     if firewall_enabled and not inspection_bypass and not brute_force_block:
@@ -587,7 +593,7 @@ async def waf_intercept(request: Request, full_path: str):
             attack_category = rule_evidence.category
         elif attack_probability >= TAU_LOW and not attack_category:
             attack_category = "UNCLASSIFIED"
-    elif inspection_bypass:
+    elif inspection_bypass and not brute_force_block:
         matched_rule = None
     if not firewall_enabled:
         detection_evidence = "Inspection bypassed because firewall is disabled"
