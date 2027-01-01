@@ -71,3 +71,17 @@ footer { padding: 18px 6%; border-top: 1px solid #e4e8e1; color: #969d94; font-s
   .policy-row { grid-template-columns: 1fr 1fr; }
   .policy-row article { min-height: 38px; }
 }
+.details-toggle { margin-top: 11px; padding: 7px 10px; border: 1px solid #b8c9b9; border-radius: 3px; background: #f5f9f3; color: #315c47; font-size: 10px; font-weight: 700; cursor: pointer; }
+.request-details { margin-top: 12px; padding: 13px; border: 1px solid #dce5d9; border-radius: 4px; background: #f8faf6; }
+.request-details h3 { margin: 13px 0 8px; color: #31513d; font-size: 11px; }
+.request-details h3:first-child { margin-top: 0; }
+.detail-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+.detail-grid>div, .detail-headers>div { display: grid; gap: 4px; min-width: 0; }
+.detail-grid strong, .detail-headers strong { color: #667367; font-size: 9px; }
+.detail-grid code, .detail-headers code { overflow-wrap: anywhere; padding: 6px; border-radius: 3px; background: #edf1eb; color: #39473b; font-size: 9px; white-space: pre-wrap; }
+.detail-wide { grid-column: 1 / -1; }
+.detail-wide pre, .request-body { overflow: auto; max-height: 220px; margin: 0; padding: 9px; border: 1px solid #e1e6df; border-radius: 3px; background: #fff; color: #39473b; font: 10px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.detail-headers { display: grid; gap: 6px; }
+.detail-empty, .detail-note { color: #7c887c; font-size: 9px; }
+.detail-warning { margin: 0 0 7px; color: #986b20; font-size: 9px; }
+@media (max-width: 760px) { .detail-grid { grid-template-columns: 1fr; } .detail-wide { grid-column: auto; } }
