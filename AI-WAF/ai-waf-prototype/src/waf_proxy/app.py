@@ -91,6 +91,11 @@ def is_benign_navigation_request(method: str, path: str, query_string: str, body
         and not body
     )
 
+def is_socketio_polling_request(method: str, path: str) -> bool:
+    """Treat Socket.IO HTTP polling/heartbeat traffic as routine transport traffic."""
+    return method in ("GET", "POST") and path.rstrip("/").lower() == "/socket.io"
+
+
 
 def get_recent_login_failure_count(client_ip: str, now: float | None = None) -> int:
     attempts = failed_login_attempts.get(client_ip)
@@ -390,6 +395,7 @@ async def waf_intercept(request: Request, full_path: str):
     headers_dict = dict(request.headers)
     static_asset = is_static_asset_request(method, path, query_string, body_bytes)
     benign_navigation = is_benign_navigation_request(method, path, query_string, body_bytes)
+    socketio_transport = is_socketio_polling_request(method, path)
     client_ip = request.client.host if request.client else "127.0.0.1"
     is_login_request = method == "POST" and path.rstrip("/").lower() == "/rest/user/login"
     prior_login_failures = (
@@ -404,7 +410,7 @@ async def waf_intercept(request: Request, full_path: str):
     canonical_payload = canonicalize_text(raw_payload, max_depth=MAX_DEPTH)
     rule_evidence = evaluate_rules(canonical_payload)
     inspection_bypass = (
-        static_asset or benign_navigation
+        static_asset or benign_navigation or socketio_transport
     ) and rule_evidence.decision == "ALLOW"
     if not firewall_enabled:
         decision, attack_probability, matched_rule = "ALLOW", 0.0, None
@@ -446,22 +452,18 @@ async def waf_intercept(request: Request, full_path: str):
             decision_source = "RULE_SIGNATURE"
             attack_category = rule_evidence.category
         elif rule_evidence.decision == "LOG":
+            # Weak heuristic matches are observations, not proof of an attack.
+            # Forward the request and retain the finding in the audit history.
             attack_probability = max(attack_probability, rule_evidence.simulated_score)
             matched_rule = rule_evidence.matched_rule
             attack_category = rule_evidence.category
-            if attack_probability < TAU_HIGH:
-                decision = "LOG"
-                decision_source = "RULE_REVIEW"
-            else:
-                decision = "BLOCK"
+            decision = "ALLOW"
+            decision_source = "RULE_OBSERVATION"
         else:
-            decision = (
-                "ALLOW"
-                if attack_probability < TAU_LOW
-                else "LOG"
-                if attack_probability < TAU_HIGH
-                else "BLOCK"
-            )
+            # An ML-only score is not an explicit attack signature. Never block
+            # ordinary traffic solely because the classifier is overconfident.
+            decision = "ALLOW"
+            decision_source = "ML_OBSERVATION_ONLY"
     elif inspection_bypass:
         decision = "ALLOW"
 
@@ -478,15 +480,22 @@ async def waf_intercept(request: Request, full_path: str):
     elif inspection_bypass and benign_navigation:
         detection_evidence = "Benign page navigation; skipped AI classification"
     elif inspection_bypass and static_asset:
-        detection_evidence = "Static asset request; skipped AI classification"
+        detection_evidence = "Tài nguyên tĩnh hợp lệ; bỏ qua phân loại AI"
+    elif inspection_bypass and socketio_transport:
+        detection_evidence = "Lưu lượng Socket.IO polling/heartbeat; bỏ qua phân loại AI"
     elif forced_detection_evidence:
         detection_evidence = forced_detection_evidence
     elif matched_rule and rule_evidence.matched_indicator:
         detection_evidence = f"{matched_rule}: {rule_evidence.matched_indicator}"
-    else:
+    elif decision_source == "ML_OBSERVATION_ONLY":
         detection_evidence = (
-            f"AI attack probability {attack_probability:.0%}; no explicit signature matched"
+            f"AI ghi nhận điểm bất thường {attack_probability:.0%}, nhưng không có chữ ký tấn công khớp; "
+            "request được cho phép và lưu log để theo dõi."
         )
+    elif decision_source == "RULE_OBSERVATION" and matched_rule:
+        detection_evidence = f"Dấu hiệu heuristic {matched_rule} ({rule_evidence.matched_indicator}); chưa đủ căn cứ chặn, request được cho phép."
+    else:
+        detection_evidence = "Không phát hiện chữ ký tấn công."
     if attack_category not in ("BENIGN", "UNINSPECTED", None):
         remediation_advice = remediation_for(attack_category)
     else:
@@ -610,7 +619,10 @@ async def waf_intercept(request: Request, full_path: str):
         total_waf_latency_ms=total_latency_ms,
     )
     write_audit_log(audit_entry)
-    if audit_entry.get("review_decision") == "ALLOW":
+    if (
+        audit_entry.get("review_decision") == "ALLOW"
+        or decision_source in ("ML_OBSERVATION_ONLY", "RULE_OBSERVATION")
+    ):
         recent_alerts.appendleft(dict(audit_entry))
 
     upstream_response.headers.update(

@@ -11,7 +11,7 @@
     <div>
       <p class="eyebrow">WEB APPLICATION FIREWALL · LOCAL LAB</p>
       <h1>AI Web Application Firewall</h1>
-      <p class="intro-copy">Gửi request thử nghiệm qua reverse proxy để quan sát quyết định của firewall. Tấn công có độ tin cậy cao bị chặn; trường hợp chưa chắc chắn được đưa vào hàng đợi duyệt.</p>
+      <p class="intro-copy">Gửi request thử nghiệm qua reverse proxy để quan sát quyết định của firewall. Chữ ký tấn công rõ ràng bị chặn; điểm AI hoặc dấu hiệu yếu được ghi log để theo dõi, không tự động chặn request bình thường.</p>
     </div>
     <div class="firewall-control">
       <div>
@@ -53,7 +53,7 @@
             @if (item.remediation_advice) {
               <p class="evidence remediation"><strong>Khuyến nghị:</strong> {{ item.remediation_advice }}</p>
             }
-            <div class="request-meta">ID {{ item.request_id }} <span>·</span> {{ item.timestamp }}</div>
+            <div class="request-meta">ID {{ item.request_id }} <span>·</span> {{ formatTimestamp(item.timestamp) }}</div>
             <div class="decision-actions">
               <button type="button" class="decision-button allow-button" [disabled]="busyRequests().has(item.request_id)" (click)="decide(item.request_id, 'ALLOW')">Cho phép request</button>
               <button type="button" class="decision-button block-button" [disabled]="busyRequests().has(item.request_id)" (click)="decide(item.request_id, 'BLOCK')">Chặn request</button>
@@ -92,7 +92,7 @@
             @if (alert.review_decision) {
               <p class="evidence"><strong>Quyết định người dùng:</strong> {{ alert.review_decision === 'ALLOW' ? 'Cho phép' : 'Chặn' }}</p>
             }
-            <div class="request-meta">ID {{ alert.request_id }} <span>·</span> {{ alert.timestamp }}</div>
+            <div class="request-meta">ID {{ alert.request_id }} <span>·</span> {{ formatTimestamp(alert.timestamp) }}</div>
           </article>
         }
       </div>
