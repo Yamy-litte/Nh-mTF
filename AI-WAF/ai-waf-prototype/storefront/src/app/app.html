@@ -122,6 +122,37 @@
               <p class="evidence"><strong>Quyết định người dùng:</strong> {{ alert.review_decision === 'ALLOW' ? 'Cho phép' : 'Chặn' }}</p>
             }
             <div class="request-meta">ID {{ alert.request_id }} <span>·</span> {{ formatTimestamp(alert.timestamp) }}</div>
+            @if (alert.request_details) {
+              <button type="button" class="details-toggle" [attr.aria-expanded]="expandedRequestId() === alert.request_id" (click)="toggleRequestDetails(alert.request_id)">
+                {{ expandedRequestId() === alert.request_id ? 'Ẩn nội dung request' : 'Xem nội dung request' }}
+              </button>
+              @if (expandedRequestId() === alert.request_id) {
+                <section class="request-details" aria-label="Chi tiết request trong lịch sử phát hiện">
+                  <h3>Thông tin request</h3>
+                  <div class="detail-grid">
+                    <div><strong>IP nguồn</strong><code>{{ alert.request_details.client_ip }}</code></div>
+                    <div><strong>Content-Type</strong><code>{{ alert.request_details.content_type }}</code></div>
+                    <div class="detail-wide"><strong>Query parameters</strong><pre>{{ alert.request_details.query_string || '(Không có query parameters)' }}</pre></div>
+                  </div>
+                  <h3>Request headers</h3>
+                  @if (alert.request_details.headers.length) {
+                    <div class="detail-headers">
+                      @for (header of alert.request_details.headers; track header.name) {
+                        <div><strong>{{ header.name }}</strong><code>{{ header.value }}</code></div>
+                      }
+                    </div>
+                  } @else {
+                    <p class="detail-empty">Không có header để hiển thị.</p>
+                  }
+                  <h3>Request body / payload</h3>
+                  @if (alert.request_details.body_truncated) {
+                    <p class="detail-warning">Nội dung hiển thị đã được cắt ở 16 KB.</p>
+                  }
+                  <pre class="request-body">{{ alert.request_details.body }}</pre>
+                  <p class="detail-note">Các trường mật khẩu, token, cookie và thông tin xác thực được ẩn trước khi hiển thị.</p>
+                </section>
+              }
+            }
           </article>
         }
       </div>
