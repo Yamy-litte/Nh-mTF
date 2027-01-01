@@ -86,7 +86,7 @@ export class App {
       SQLI: 'SQL Injection',
       XSS: 'Cross-Site Scripting (XSS)',
       PATH_TRAVERSAL: 'Path Traversal',
-      BRUTE_FORCE: 'Công cụ dò quét tự động',
+      AUTOMATED_SCANNER: 'Công cụ dò quét tự động',
       SUSPICIOUS: 'Đáng ngờ',
       UNCLASSIFIED: 'Chưa phân loại',
     };

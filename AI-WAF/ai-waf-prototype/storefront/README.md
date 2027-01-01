@@ -75,6 +75,11 @@ attacks; adding a query string still goes through inspection. Scores below
 0.40 are forwarded. The WAF falls back to its deterministic rule engine if ML
 inference is unavailable.
 
+The explicit signature rules classify SQL injection, XSS, path traversal, and
+known automated scanner User-Agents, and show the matched indicator. Scanner
+User-Agent detection is not the same as measuring repeated failed logins;
+rate-based brute-force detection is not yet implemented.
+
 ## Demo control menu
 
 Run `.\start_demo_menu.ps1` from PowerShell. The menu provides:

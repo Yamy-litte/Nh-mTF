@@ -165,6 +165,40 @@ class WafReviewFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.json()["category"], "SQLI")
         self.inspect_mock.assert_awaited_once()
 
+    async def test_xss_signature_is_blocked_with_specific_evidence_and_advice(self):
+        response = await self.client.get(
+            "/rest/products/search?q=%3Csvg%20onload%3Dalert(1)%3E"
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["category"], "XSS")
+        self.assertIn("onload=", response.json()["detection_evidence"])
+        self.assertIn("encode", response.json()["remediation_advice"])
+        self.forward_mock.assert_not_awaited()
+
+    async def test_single_parent_traversal_is_blocked_as_path_traversal(self):
+        response = await self.client.get(
+            "/rest/files/download?file=../etc/passwd"
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["category"], "PATH_TRAVERSAL")
+        self.assertIn("../", response.json()["detection_evidence"])
+        self.assertIn("thư mục", response.json()["remediation_advice"])
+        self.forward_mock.assert_not_awaited()
+
+    async def test_known_scanner_user_agent_is_classified_with_evidence(self):
+        response = await self.client.get(
+            "/api/Products",
+            headers={"User-Agent": "sqlmap/1.8"},
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()["category"], "AUTOMATED_SCANNER")
+        self.assertIn("sqlmap", response.json()["detection_evidence"])
+        self.assertIn("User-Agent", response.json()["remediation_advice"])
+        self.forward_mock.assert_not_awaited()
+
     async def test_firewall_off_bypasses_inspection_and_forwards(self):
         await self.client.put("/__waf/admin/status", json={"enabled": False})
         response = await self.client.get("/search?q=uninspected")

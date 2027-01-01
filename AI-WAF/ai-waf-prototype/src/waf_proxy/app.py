@@ -54,7 +54,7 @@ REMEDIATION_ADVICE = {
     "SQLI": "SQL Injection: dùng prepared statement/parameterized query; không ghép dữ liệu người dùng trực tiếp vào câu SQL.",
     "XSS": "XSS: encode dữ liệu theo ngữ cảnh HTML/JavaScript, làm sạch HTML được phép và bật Content-Security-Policy phù hợp.",
     "PATH_TRAVERSAL": "Path Traversal: chuẩn hóa đường dẫn, giới hạn trong thư mục cho phép và từ chối đường dẫn thoát khỏi thư mục gốc.",
-    "BRUTE_FORCE": "Công cụ dò quét tự động: giới hạn tần suất endpoint nhạy cảm, bật MFA và cảnh báo khi có nhiều lần đăng nhập thất bại.",
+    "AUTOMATED_SCANNER": "User-Agent khớp công cụ dò quét đã biết: kiểm tra nguồn request, giới hạn tần suất endpoint nhạy cảm và bật MFA cho đăng nhập.",
     "SUSPICIOUS": "Dữ liệu đáng ngờ: kiểm tra request và xác thực đầu vào theo allowlist trước khi xử lý.",
     "UNCLASSIFIED": "Bất thường chưa phân loại: kiểm tra endpoint và dấu hiệu; không kết luận loại tấn công chỉ dựa trên điểm AI.",
 }

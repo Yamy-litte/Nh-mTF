@@ -8,7 +8,7 @@ class RuleMatchResult:
     decision: str                 # "ALLOW" | "LOG" | "BLOCK"
     simulated_score: float        # Điểm rủi ro ước lượng từ rule (dùng cho v1 & fallback v2)
     matched_rule: Optional[str]
-    category: str                 # "BENIGN" | "SUSPICIOUS" | "SQLI" | "XSS" | "PATH_TRAVERSAL" | "BRUTE_FORCE"
+    category: str                 # "BENIGN" | "SUSPICIOUS" | "SQLI" | "XSS" | "PATH_TRAVERSAL" | "AUTOMATED_SCANNER"
     matched_indicator: Optional[str] = None
 
 
@@ -25,7 +25,7 @@ BLOCK_RULES: Tuple[Tuple[str, str, re.Pattern], ...] = (
         "RULE-XSS-001",
         "XSS",
         re.compile(
-            r"(<\s*script\b[^>]*>|javascript\s*:|\bonerror\s*=|\bonload\s*=|<\s*svg\b[^>]*onload|<\s*iframe\b)",
+            r"(<\s*script\b[^>]*>|javascript\s*:|\bon[a-z]+\s*=|<\s*(svg|iframe|object|embed)\b[^>]*>|srcdoc\s*=|data\s*:\s*text/html)",
             re.IGNORECASE,
         ),
     ),
@@ -33,13 +33,13 @@ BLOCK_RULES: Tuple[Tuple[str, str, re.Pattern], ...] = (
         "RULE-PT-001",
         "PATH_TRAVERSAL",
         re.compile(
-            r"(\.\./\.\./|\.\.\\\.\.\\|/etc/passwd|boot\.ini|win\.ini)",
+            r"(\.\.[/\\]|/(?:etc/(?:passwd|shadow)|proc/self/environ)|\b(?:boot|win)\.ini\b|web-inf|meta-inf)",
             re.IGNORECASE,
         ),
     ),
     (
         "RULE-BF-001",
-        "BRUTE_FORCE",
+        "AUTOMATED_SCANNER",
         re.compile(
             r"(hydra|sqlmap|nikto|gobuster|wfuzz|burpintruder)",
             re.IGNORECASE,
