@@ -32,7 +32,7 @@
     <article><span class="policy-icon allow-icon">✓</span><div><strong>Cho phép</strong><small>Điểm dưới {{ (status()?.tau_low ?? 0.4) * 100 }}%</small></div></article>
     <article><span class="policy-icon review-icon">!</span><div><strong>Chờ duyệt</strong><small>{{ (status()?.tau_low ?? 0.4) * 100 }}% – {{ (status()?.tau_high ?? 0.75) * 100 }}% · tối đa {{ status()?.review_timeout_seconds ?? 30 }} giây</small></div></article>
     <article><span class="policy-icon block-icon">×</span><div><strong>Tự động chặn</strong><small>Từ {{ (status()?.tau_high ?? 0.75) * 100 }}% · HTTP 403</small></div></article>
-    <article><span class="policy-icon review-icon">↻</span><div><strong>Brute Force</strong><small>{{ status()?.brute_force_attempt_limit ?? 5 }} lần đăng nhập lỗi / {{ status()?.brute_force_window_seconds ?? 60 }} giây · tự động chặn lần tiếp theo</small></div></article>
+    <article><span class="policy-icon block-icon">×</span><div><strong>Brute Force</strong><small>{{ status()?.brute_force_attempt_limit ?? 5 }} lần đăng nhập lỗi / {{ status()?.brute_force_window_seconds ?? 60 }} giây · tự động chặn lần tiếp theo</small></div></article>
   </section>
 
   <section class="review-section" aria-labelledby="review-heading">
