@@ -14,6 +14,7 @@ export class App {
   readonly pendingRequests = signal<WafRequest[]>([]);
   readonly recentAlerts = signal<WafAlert[]>([]);
   readonly busyRequests = signal(new Set<string>());
+  readonly expandedRequestId = signal<string | null>(null);
   readonly loading = signal(true);
   readonly errorMessage = signal('');
   constructor(private readonly api: WafApiService) {
@@ -53,6 +54,10 @@ export class App {
       },
       error: (error: unknown) => this.showError(error),
     });
+  }
+
+  toggleRequestDetails(requestId: string): void {
+    this.expandedRequestId.update((current) => current === requestId ? null : requestId);
   }
 
   decide(requestId: string, decision: 'ALLOW' | 'BLOCK'): void {
