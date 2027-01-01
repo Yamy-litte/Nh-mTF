@@ -8,6 +8,8 @@
   "tau_low": 0.40,
   "tau_high": 0.75,
   "review_timeout_seconds": 30,
+  "ai_only_findings_action": "ALLOW",
+  "weak_rule_findings_action": "ALLOW",
   "max_body_bytes": 1048576,
   "brute_force_attempt_limit": 5,
   "brute_force_window_seconds": 60,
