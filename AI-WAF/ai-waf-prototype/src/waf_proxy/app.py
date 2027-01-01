@@ -296,7 +296,43 @@ async def get_pending_requests(request: Request):
 async def get_recent_alerts(request: Request):
     if not is_local_admin_request(request):
         raise HTTPException(status_code=403, detail="Local dashboard access only")
-    return {"alerts": list(recent_alerts)}
+
+    # The in-memory deque is useful for live updates, but it is not durable.
+    # Rebuild the history from the audit log so blocked events survive WAF restarts.
+    alerts_by_id: Dict[str, Dict[str, Any]] = {}
+    for entry in recent_alerts:
+        request_id = entry.get("request_id")
+        if request_id:
+            alerts_by_id[request_id] = dict(entry)
+
+    if LOG_PATH.exists():
+        try:
+            with LOG_PATH.open("r", encoding="utf-8") as audit_file:
+                for line in audit_file:
+                    try:
+                        entry = json.loads(line)
+                    except (json.JSONDecodeError, TypeError):
+                        continue
+                    request_id = entry.get("request_id")
+                    is_detection = (
+                        entry.get("decision") == "BLOCK"
+                        or entry.get("review_decision") == "ALLOW"
+                        or entry.get("decision_source") in ("ML_OBSERVATION_ONLY", "RULE_OBSERVATION")
+                    )
+                    if request_id and is_detection:
+                        alerts_by_id[request_id] = {
+                            **entry,
+                            **alerts_by_id.get(request_id, {}),
+                        }
+        except OSError as exc:
+            logger.error("Could not read WAF detection history: %s", exc)
+
+    alerts = sorted(
+        alerts_by_id.values(),
+        key=lambda entry: entry.get("timestamp", ""),
+        reverse=True,
+    )
+    return {"alerts": alerts[:50]}
 
 
 @app.post("/__waf/admin/requests/{request_id}/decision")
@@ -606,9 +642,14 @@ async def waf_intercept(request: Request, full_path: str):
 
     if firewall_enabled and decision == "BLOCK":
         total_latency_ms = round((time.perf_counter_ns() - start_ns) / 1_000_000, 2)
-        audit_entry.update(decision="BLOCK", http_status_returned=403, total_waf_latency_ms=total_latency_ms)
+        audit_entry.update(
+            decision="BLOCK",
+            http_status_returned=403,
+            total_waf_latency_ms=total_latency_ms,
+            request_details=build_review_request_details(client_ip, query_string, headers_dict, body_text),
+        )
         write_audit_log(audit_entry)
-        recent_alerts.appendleft({**audit_entry, "request_details": build_review_request_details(client_ip, query_string, headers_dict, body_text)})
+        recent_alerts.appendleft(audit_entry)
         asyncio.create_task(send_email_alert({**audit_entry, "detection_evidence": detection_evidence}))
         return JSONResponse(
             status_code=403,
@@ -660,9 +701,10 @@ async def waf_intercept(request: Request, full_path: str):
                 http_status_returned=403,
                 total_waf_latency_ms=total_latency_ms,
                 review_decision=entry.get("review_decision", "TIMEOUT"),
+                request_details=build_review_request_details(client_ip, query_string, headers_dict, body_text),
             )
             write_audit_log(audit_entry)
-            recent_alerts.appendleft({**audit_entry, "request_details": build_review_request_details(client_ip, query_string, headers_dict, body_text)})
+            recent_alerts.appendleft(audit_entry)
             if entry.get("review_decision") is None:
                 asyncio.create_task(send_email_alert({**audit_entry, "decision": "BLOCK_TIMEOUT"}))
             return JSONResponse(
